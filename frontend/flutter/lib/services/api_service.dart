@@ -1,9 +1,10 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import '../config.dart';
 
 class ApiService {
-  static const String baseUrl = 'http://127.0.0.1:8000';
+  static const String baseUrl = AppConfig.apiBaseUrl;
 
   // 1. Отримання предметів (GET /api/subjects)
   static Future<List<dynamic>> fetchSubjects() async {

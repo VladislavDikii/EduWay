@@ -5,7 +5,9 @@ COPY pubspec.yaml pubspec.lock ./
 RUN flutter pub get
 
 COPY . .
-RUN flutter build web --release --base-href /
+ARG API_BASE_URL=http://127.0.0.1:8000
+RUN flutter build web --release --base-href / \
+    --dart-define=API_BASE_URL=${API_BASE_URL}
 
 FROM alpine:20260805
 
