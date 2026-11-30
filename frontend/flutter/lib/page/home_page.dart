@@ -234,7 +234,7 @@ class _HomePageState extends State<HomePage> {
                         crossAxisCount: 2,
                         crossAxisSpacing: 12,
                         mainAxisSpacing: 12,
-                        childAspectRatio: 1.4,
+                        childAspectRatio: 1.2, 
                       ),
                       itemCount: subjects.length,
                       itemBuilder: (context, index) {
@@ -439,7 +439,7 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _buildSubjectCard({
+Widget _buildSubjectCard({
     required String title,
     required String questionsCount,
     required IconData icon,
@@ -474,35 +474,60 @@ class _HomePageState extends State<HomePage> {
               ),
             ],
           ),
-          const SizedBox(height: 12),
-          Text(title, style: GoogleFonts.roboto(color: widget.textColor, fontWeight: FontWeight.bold, fontSize: 15)),
+          const SizedBox(height: 10),
+          Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: GoogleFonts.roboto(color: widget.textColor, fontWeight: FontWeight.bold, fontSize: 15),
+          ),
           const SizedBox(height: 2),
           Text(questionsCount, style: GoogleFonts.roboto(color: widget.subtitleColor, fontSize: 12)),
-          const SizedBox(height: 16),
+          
+          const Spacer(),
+          
           Row(
             children: [
               Expanded(
-                child: ElevatedButton.icon(
+                child: ElevatedButton(
                   onPressed: onStartTap,
-                  icon: const Icon(Icons.play_arrow_rounded, size: 16, color: Colors.white),
-                  label: const Text('Почати тест', style: TextStyle(fontSize: 11, color: Colors.white)),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: widget.primaryBlue,
-                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  ),
+                  child: const FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.play_arrow_rounded, size: 16, color: Colors.white),
+                        SizedBox(width: 4),
+                        Text('Тест', style: TextStyle(fontSize: 11, color: Colors.white)),
+                      ],
+                    ),
                   ),
                 ),
               ),
               const SizedBox(width: 8),
               Expanded(
-                child: OutlinedButton.icon(
+                child: OutlinedButton(
                   onPressed: onViewTap,
-                  icon: Icon(Icons.article_outlined, size: 16, color: widget.textColor),
-                  label: Text('Переглянути', style: TextStyle(fontSize: 11, color: widget.textColor)),
                   style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
                     side: BorderSide(color: widget.subtitleColor.withValues(alpha: 0.3)),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  ),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.article_outlined, size: 16, color: widget.textColor),
+                        const SizedBox(width: 4),
+                        Text('Теми', style: TextStyle(fontSize: 11, color: widget.textColor)),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -511,5 +536,4 @@ class _HomePageState extends State<HomePage> {
         ],
       ),
     );
-  }
-}
+  }}
