@@ -4,6 +4,24 @@
 
 The `backend` is here (Python FastAPI/application logic)
 
+## Runtime dependencies
+
+The backend connects to PostgreSQL using the `DB_HOST`, `DB_PORT`, `DB_NAME`,
+`DB_USER`, and `DB_PASSWORD` environment variables. It requires the database
+to be available, with the schema created and question data seeded before the
+API is ready to serve requests.
+
+In `compose.yaml`, `backend` depends on `db` becoming healthy and `seed`
+completing successfully. The `seed` service creates the schema and loads the
+question data. From the repository root, start the stack with:
+
+```sh
+docker compose up --build
+```
+
+When running the backend outside this Compose setup, configure the `DB_*`
+variables and ensure the database schema and seed data are ready first.
+
 ## Container image
 
 The backend Dockerfile is in `backend/py/`. The ECR repository is created by
