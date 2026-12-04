@@ -19,6 +19,12 @@ question data. From the repository root, start the stack with:
 docker compose up --build
 ```
 
+Alternatively, start the stack in detached mode so it runs in the background:
+
+```sh
+docker compose up --build -d
+```
+
 When running the backend outside this Compose setup, configure the `DB_*`
 variables and ensure the database schema and seed data are ready first.
 

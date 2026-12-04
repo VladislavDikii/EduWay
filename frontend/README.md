@@ -8,65 +8,57 @@ API.
 
 ## Containerization
 
-### Current implementation: build-time API URL configuration
+### Current implementation: runtime API URL configuration
 
-The Dockerfile builds the Flutter app for the web, then serves the generated
-static files with Nginx in an Alpine-based image.
+The Dockerfile builds the Flutter web app once and serves its static files with
+Nginx in an Alpine-based image. At container startup, an entrypoint script uses
+the `API_BASE_URL` environment variable to generate a JavaScript configuration
+file. The browser loads this file before Flutter starts, so the same image can
+be used with different API URLs. `web/config.js` provides the local development
+default; the container entrypoint replaces it in the served web root at
+startup. Nginx serves the generated file without caching it.
 
-Build the image from the repository root:
-
-```sh
-docker build -f frontend/flutter/Dockerfile -t eduway-frontend:1.0.0 frontend/flutter
-```
-
-The default API URL is `http://127.0.0.1:8000`, intended for local browser
-development. To build an image for another environment, pass its backend URL:
+Build the image from the repository root without setting the API URL:
 
 ```sh
 docker build \
-  --build-arg API_BASE_URL=https://api.example.com \
   -f frontend/flutter/Dockerfile \
   -t eduway-frontend:1.0.0 \
   frontend/flutter
 ```
 
-The URL is compiled into the Flutter web app, so changing it requires rebuilding
-the image. Use an HTTPS backend URL when serving the frontend over HTTPS.
-
-Run it locally on port 8080:
+Set the API URL when starting the container. For local direct requests to the
+backend:
 
 ```sh
-docker run --rm -p 8080:80 eduway-frontend:1.0.0
+docker run --rm -p 8080:80 \
+  -e API_BASE_URL=http://127.0.0.1:8000 \
+  eduway-frontend:1.0.0
 ```
 
-#### Container build status
+The local `compose.yaml` sets this environment variable for the frontend
+service. Start the whole stack from the repository root with:
 
-- Flutter SDK `3.27.0`: Docker image build succeeded.
-- Flutter SDK `3.50.0`: not tried yet.
+```sh
+docker compose up --build
+```
 
-### Possible alternative: runtime API URL configuration
+For remote deployment, set `API_BASE_URL` to the public backend URL when the
+browser calls the backend directly. If Nginx proxies `/api/` requests to the
+backend on the same origin, set it to the frontend's public origin instead,
+such as `https://eduway.example.com`. Use HTTPS when the frontend is served
+over HTTPS. The API URL is public client configuration and must not contain
+secrets.
 
-The goal is to build one frontend image and set its backend URL when the
-container starts.
+Native Flutter builds do not use the JavaScript configuration file. They keep
+the compile-time `API_BASE_URL` fallback, which can be set with
+`--dart-define=API_BASE_URL=...` when building a native app.
 
-Implementation outline:
-
-1. Add `docker/config.js.template` containing a JavaScript config object with
-   an `apiBaseUrl` placeholder.
-2. Load `/config.js` from `web/index.html` before `flutter_bootstrap.js`.
-3. Add shared Flutter configuration that reads the JavaScript object for web
-   builds. Keep a `--dart-define` fallback for native builds, since native
-   Flutter apps cannot read a browser JavaScript global.
-4. Add `docker/entrypoint.sh`. At container startup, it should JSON-encode
-   `API_BASE_URL`, generate `/var/lib/nginx/html/config.js` from the template,
-   and then start Nginx.
-5. Update the Dockerfile to install `jq`, copy the template and entrypoint
-   script into the image, and use the script as the container entrypoint.
-   Remove the build-time `API_BASE_URL` argument and `--dart-define` from the
-   web build.
+The frontend Dockerfile, Nginx configuration, runtime config template, and
+entrypoint script are shown below for reference.
 
 <details>
-<summary>Example Dockerfile</summary>
+<summary>Dockerfile</summary>
 
 ```dockerfile
 FROM ghcr.io/cirruslabs/flutter:3.27.0 AS build
@@ -101,7 +93,30 @@ ENTRYPOINT ["/usr/local/bin/eduway-entrypoint"]
 </details>
 
 <details>
-<summary>Example <code>entrypoint.sh</code></summary>
+<summary>Nginx configuration</summary>
+
+```nginx
+server {
+    listen 80 default_server;
+    listen [::]:80 default_server;
+
+    root /var/lib/nginx/html;
+
+    location = /config.js {
+        add_header Cache-Control "no-store";
+    }
+
+    location / {
+        index index.html;
+        try_files $uri $uri/ /index.html;
+    }
+}
+```
+
+</details>
+
+<details>
+<summary><code>entrypoint.sh</code></summary>
 
 ```sh
 #!/bin/sh
@@ -111,6 +126,9 @@ set -eu
 
 API_BASE_URL_JSON=$(jq -Rn --arg url "$API_BASE_URL" '$url')
 export API_BASE_URL_JSON
+
+config_file=/var/lib/nginx/html/config.js
+temporary_file="${config_file}.tmp"
 
 awk '
   {
@@ -122,20 +140,27 @@ awk '
         substr($0, 1, position - 1),
         ENVIRON["API_BASE_URL_JSON"],
         substr($0, position + length(marker))
+      replacements++
     } else {
       print
     }
   }
-' /etc/eduway/config.js.template \
-  > /var/lib/nginx/html/config.js
+  END {
+    if (replacements != 1) {
+      print "expected exactly one API URL placeholder in config template" > "/dev/stderr"
+      exit 1
+    }
+  }
+' /etc/eduway/config.js.template > "$temporary_file"
 
+mv "$temporary_file" "$config_file"
 exec nginx -g 'daemon off;'
 ```
 
 </details>
 
 <details>
-<summary>Example <code>config.js.template</code></summary>
+<summary><code>config.js.template</code></summary>
 
 ```js
 window.EDUWAY_CONFIG = Object.freeze({
@@ -145,22 +170,7 @@ window.EDUWAY_CONFIG = Object.freeze({
 
 </details>
 
-After implementation, build the image without specifying the backend URL:
+#### Container build status
 
-```sh
-docker build \
-  -f frontend/flutter/Dockerfile \
-  -t eduway-frontend:1.0.0 \
-  frontend/flutter
-```
-
-Set the URL when starting the container:
-
-```sh
-docker run --rm -p 8080:80 \
-  -e API_BASE_URL=https://api.example.com \
-  eduway-frontend:1.0.0
-```
-
-The API URL is public client configuration and must not contain secrets. Use an
-HTTPS backend URL when serving the frontend over HTTPS.
+- Flutter SDK `3.27.0`: Docker image build succeeded.
+- Flutter SDK `3.50.0`: not tried yet.
