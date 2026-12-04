@@ -32,8 +32,8 @@ services:
   frontend:
     build:
       context: ./frontend/flutter
-      args:
-        API_BASE_URL: http://127.0.0.1:8000
+    environment:
+      API_BASE_URL: http://127.0.0.1:8000
     ports:
       - "8080:80"
     depends_on:

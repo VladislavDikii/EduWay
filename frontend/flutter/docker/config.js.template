@@ -1,0 +1,3 @@
+window.EDUWAY_CONFIG = Object.freeze({
+  apiBaseUrl: __API_BASE_URL_JSON__
+});

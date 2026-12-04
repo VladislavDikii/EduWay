@@ -4,7 +4,7 @@ import 'package:http/http.dart' as http;
 import '../config.dart';
 
 class AuthService {
-  static const String baseUrl = AppConfig.apiBaseUrl;
+  static String get baseUrl => AppConfig.apiBaseUrl;
   static String? username;
 
   static Future<int> register(String name, String password) async {
