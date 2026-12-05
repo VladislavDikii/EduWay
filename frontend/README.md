@@ -2,9 +2,27 @@
 
 ## Frontend design
 
-The frontend is a Flutter app for account access, subject and topic browsing,
-quizzes, and ticket history. It communicates with the backend through its REST
-API.
+The frontend is a Flutter client with web and native app targets. It provides
+account access, subject and topic browsing, quiz sessions, user profiles, and
+ticket history.
+
+- `main.dart` provides the registration and login screens.
+- `home_screen.dart` provides the main app navigation.
+- `page/` contains the home, topics, and profile screens, plus dialogs for
+  ticket setup and username changes.
+- `test_screen.dart` manages quiz sessions, including drawing tickets,
+  checking answers, submitting responses, and displaying results.
+- `ticket_history_screen.dart` displays past tickets and lets the user clear
+  their history.
+- `services/api_service.dart` handles subject, topic, question, and ticket API
+  requests. `services/auth_service.dart` handles account operations.
+- `config.dart` supplies the API URL: the web app reads it from the runtime
+  JavaScript configuration, while native builds use the `API_BASE_URL`
+  compile-time value.
+
+Authentication is an MVP: the client keeps the current username in memory and
+sends it with user-specific requests. It does not persist a login session or
+token.
 
 ## Containerization
 

@@ -2,7 +2,18 @@
 
 ## Backend design
 
-The `backend` is here (Python FastAPI/application logic)
+The backend is a Python FastAPI REST API backed by PostgreSQL. Pydantic models
+validate request data, and Psycopg handles database access.
+
+- `main.py` configures the app and provides account registration, login,
+  logout, and username-change endpoints.
+- `questions.py` provides question lists and answer lookups.
+- `tickets.py` provides subject and topic lists, ticket creation and
+  submission, and ticket history.
+
+The API documentation is available at `/docs` while the service is running.
+Authentication is an MVP: login does not create a session or token, and
+user-specific ticket requests identify the user by a supplied username.
 
 ## Runtime dependencies
 
