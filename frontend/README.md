@@ -36,44 +36,82 @@ be used with different API URLs. `web/config.js` provides the local development
 default; the container entrypoint replaces it in the served web root at
 startup. Nginx serves the generated file without caching it.
 
+#### Building the image
+
 Build the image from the repository root without setting the API URL:
 
 ```sh
 docker build \
+  --platform linux/amd64 \
   -f frontend/flutter/Dockerfile \
   -t eduway-frontend:1.0.0 \
   frontend/flutter
 ```
 
-Set the API URL when starting the container. For local direct requests to the
-backend:
+#### Authenticate to ECR and push
+
+The frontend ECR repository is created by the Terraform module at
+`terraform/aws/modules/ecr/`. See its
+[README](../terraform/aws/modules/ecr/README.md) for provisioning instructions.
+Configure AWS credentials as described in the
+[backend README](../backend/README.md#configure-aws-credentials), and use an
+identity that can authenticate to ECR and push images.
+
+After creating the repository and building `eduway-frontend:1.0.0`, run these
+commands from the repository root:
 
 ```sh
-docker run --rm -p 8080:80 \
-  -e API_BASE_URL=http://127.0.0.1:8000 \
-  eduway-frontend:1.0.0
+AWS_REGION="${AWS_DEFAULT_REGION:-eu-central-1}"
+ECR_REPOSITORY=eduway2026frontend
+AWS_ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+ECR_REGISTRY="${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com"
+
+aws ecr get-login-password --region "$AWS_REGION" \
+  | docker login --username AWS --password-stdin "$ECR_REGISTRY"
+
+docker tag eduway-frontend:1.0.0 \
+  "${ECR_REGISTRY}/${ECR_REPOSITORY}:1.0.0"
+
+docker push "${ECR_REGISTRY}/${ECR_REPOSITORY}:1.0.0"
 ```
 
-The local `compose.yaml` sets this environment variable for the frontend
-service. Start the whole stack from the repository root with:
+The repository name must match the one configured in `terraform.tfvars`.
+Replace `1.0.0` with the image version you are publishing.
+
+#### Local Compose API routing options
+
+Run these commands from the repository root. The default local setup sends API
+requests directly from the browser to the backend:
 
 ```sh
-docker compose up --build
+docker compose -f compose.yaml up --build -d
 ```
 
-For remote deployment, set `API_BASE_URL` to the public backend URL when the
-browser calls the backend directly. If Nginx proxies `/api/` requests to the
-backend on the same origin, set it to the frontend's public origin instead,
-such as `https://eduway.example.com`. Use HTTPS when the frontend is served
-over HTTPS. The API URL is public client configuration and must not contain
-secrets.
+Open the frontend at `http://127.0.0.1:8080`. The browser sends API requests
+to `http://127.0.0.1:8000`.
 
-Native Flutter builds do not use the JavaScript configuration file. They keep
-the compile-time `API_BASE_URL` fallback, which can be set with
-`--dart-define=API_BASE_URL=...` when building a native app.
+To route API requests through the frontend's Nginx server instead, start the
+stack with the local proxy override:
+
+```sh
+docker compose -f compose.yaml -f compose.proxy.yaml up --build -d
+```
+
+In this mode, the browser sends requests to `http://127.0.0.1:8080`, and Nginx
+forwards `/api/`, `/docs`, `/redoc`, and `/openapi.json` to the `backend`
+service over the Compose network. See the [proxy.conf](flutter/nginx/proxy.conf)
+file. The base `compose.yaml` still publishes backend port `8000`, so the
+backend remains directly reachable from the host in proxy mode as well.
+
+These Compose options are for local deployments. In a remote deployment, keep
+the backend behind Nginx and proxy API requests on the frontend's origin. Set
+`API_BASE_URL` to the frontend's public origin, and use a remote-specific Nginx
+configuration to forward those requests to the backend.
+
+#### Configuration examples
 
 The frontend Dockerfile, Nginx configuration, runtime config template, and
-entrypoint script are shown below for reference.
+entrypoint script examples are shown below for reference.
 
 <details>
 <summary>Dockerfile</summary>
@@ -111,7 +149,7 @@ ENTRYPOINT ["/usr/local/bin/eduway-entrypoint"]
 </details>
 
 <details>
-<summary>Nginx configuration</summary>
+<summary>Default Nginx configuration (<code>frontend.conf</code>, direct API mode)</summary>
 
 ```nginx
 server {
