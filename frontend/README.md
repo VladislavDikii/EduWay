@@ -2,71 +2,119 @@
 
 ## Frontend design
 
-The frontend is a Flutter app for account access, subject and topic browsing,
-quizzes, and ticket history. It communicates with the backend through its REST
-API.
+The frontend is a Flutter client with web and native app targets. It provides
+account access, subject and topic browsing, quiz sessions, user profiles, and
+ticket history.
+
+- `main.dart` provides the registration and login screens.
+- `home_screen.dart` provides the main app navigation.
+- `page/` contains the home, topics, and profile screens, plus dialogs for
+  ticket setup and username changes.
+- `test_screen.dart` manages quiz sessions, including drawing tickets,
+  checking answers, submitting responses, and displaying results.
+- `ticket_history_screen.dart` displays past tickets and lets the user clear
+  their history.
+- `services/api_service.dart` handles subject, topic, question, and ticket API
+  requests. `services/auth_service.dart` handles account operations.
+- `config.dart` supplies the API URL: the web app reads it from the runtime
+  JavaScript configuration, while native builds use the `API_BASE_URL`
+  compile-time value.
+
+Authentication is an MVP: the client keeps the current username in memory and
+sends it with user-specific requests. It does not persist a login session or
+token.
 
 ## Containerization
 
-### Current implementation: build-time API URL configuration
+### Current implementation: runtime API URL configuration
 
-The Dockerfile builds the Flutter app for the web, then serves the generated
-static files with Nginx in an Alpine-based image.
+The Dockerfile builds the Flutter web app once and serves its static files with
+Nginx in an Alpine-based image. At container startup, an entrypoint script uses
+the `API_BASE_URL` environment variable to generate a JavaScript configuration
+file. The browser loads this file before Flutter starts, so the same image can
+be used with different API URLs. `web/config.js` provides the local development
+default; the container entrypoint replaces it in the served web root at
+startup. Nginx serves the generated file without caching it.
 
-Build the image from the repository root:
+#### Building the image
 
-```sh
-docker build -f frontend/flutter/Dockerfile -t eduway-frontend:1.0.0 frontend/flutter
-```
-
-The default API URL is `http://127.0.0.1:8000`, intended for local browser
-development. To build an image for another environment, pass its backend URL:
+Build the image from the repository root without setting the API URL:
 
 ```sh
 docker build \
-  --build-arg API_BASE_URL=https://api.example.com \
+  --platform linux/amd64 \
   -f frontend/flutter/Dockerfile \
   -t eduway-frontend:1.0.0 \
   frontend/flutter
 ```
 
-The URL is compiled into the Flutter web app, so changing it requires rebuilding
-the image. Use an HTTPS backend URL when serving the frontend over HTTPS.
+#### Authenticate to ECR and push
 
-Run it locally on port 8080:
+The frontend ECR repository is created by the Terraform module at
+`terraform/aws/modules/ecr/`. See its
+[README](../terraform/aws/modules/ecr/README.md) for provisioning instructions.
+Configure AWS credentials as described in the
+[backend README](../backend/README.md#configure-aws-credentials), and use an
+identity that can authenticate to ECR and push images.
+
+After creating the repository and building `eduway-frontend:1.0.0`, run these
+commands from the repository root:
 
 ```sh
-docker run --rm -p 8080:80 eduway-frontend:1.0.0
+AWS_REGION="${AWS_DEFAULT_REGION:-eu-central-1}"
+ECR_REPOSITORY=eduway2026frontend
+AWS_ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+ECR_REGISTRY="${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com"
+
+aws ecr get-login-password --region "$AWS_REGION" \
+  | docker login --username AWS --password-stdin "$ECR_REGISTRY"
+
+docker tag eduway-frontend:1.0.0 \
+  "${ECR_REGISTRY}/${ECR_REPOSITORY}:1.0.0"
+
+docker push "${ECR_REGISTRY}/${ECR_REPOSITORY}:1.0.0"
 ```
 
-#### Container build status
+The repository name must match the one configured in `terraform.tfvars`.
+Replace `1.0.0` with the image version you are publishing.
 
-- Flutter SDK `3.27.0`: Docker image build succeeded.
-- Flutter SDK `3.50.0`: not tried yet.
+#### Local Compose API routing options
 
-### Possible alternative: runtime API URL configuration
+Run these commands from the repository root. The default local setup sends API
+requests directly from the browser to the backend:
 
-The goal is to build one frontend image and set its backend URL when the
-container starts.
+```sh
+docker compose -f compose.yaml up --build -d
+```
 
-Implementation outline:
+Open the frontend at `http://127.0.0.1:8080`. The browser sends API requests
+to `http://127.0.0.1:8000`.
 
-1. Add `docker/config.js.template` containing a JavaScript config object with
-   an `apiBaseUrl` placeholder.
-2. Load `/config.js` from `web/index.html` before `flutter_bootstrap.js`.
-3. Add shared Flutter configuration that reads the JavaScript object for web
-   builds. Keep a `--dart-define` fallback for native builds, since native
-   Flutter apps cannot read a browser JavaScript global.
-4. Add `docker/entrypoint.sh`. At container startup, it should JSON-encode
-   `API_BASE_URL`, generate `/var/lib/nginx/html/config.js` from the template,
-   and then start Nginx.
-5. Update the Dockerfile to install `jq`, copy the template and entrypoint
-   script into the image, and use the script as the container entrypoint.
-   Remove the build-time `API_BASE_URL` argument and `--dart-define` from the
-   web build.
+To route API requests through the frontend's Nginx server instead, start the
+stack with the local proxy override:
+
+```sh
+docker compose -f compose.yaml -f compose.proxy.yaml up --build -d
+```
+
+In this mode, the browser sends requests to `http://127.0.0.1:8080`, and Nginx
+forwards `/api/`, `/docs`, `/redoc`, and `/openapi.json` to the `backend`
+service over the Compose network. See the [proxy.conf](flutter/nginx/proxy.conf)
+file. The base `compose.yaml` still publishes backend port `8000`, so the
+backend remains directly reachable from the host in proxy mode as well.
+
+These Compose options are for local deployments. In a remote deployment, keep
+the backend behind Nginx and proxy API requests on the frontend's origin. Set
+`API_BASE_URL` to the frontend's public origin, and use a remote-specific Nginx
+configuration to forward those requests to the backend.
+
+#### Configuration examples
+
+The frontend Dockerfile, Nginx configuration, runtime config template, and
+entrypoint script examples are shown below for reference.
 
 <details>
-<summary>Example Dockerfile</summary>
+<summary>Dockerfile</summary>
 
 ```dockerfile
 FROM ghcr.io/cirruslabs/flutter:3.27.0 AS build
@@ -101,7 +149,30 @@ ENTRYPOINT ["/usr/local/bin/eduway-entrypoint"]
 </details>
 
 <details>
-<summary>Example <code>entrypoint.sh</code></summary>
+<summary>Default Nginx configuration (<code>frontend.conf</code>, direct API mode)</summary>
+
+```nginx
+server {
+    listen 80 default_server;
+    listen [::]:80 default_server;
+
+    root /var/lib/nginx/html;
+
+    location = /config.js {
+        add_header Cache-Control "no-store";
+    }
+
+    location / {
+        index index.html;
+        try_files $uri $uri/ /index.html;
+    }
+}
+```
+
+</details>
+
+<details>
+<summary><code>entrypoint.sh</code></summary>
 
 ```sh
 #!/bin/sh
@@ -111,6 +182,9 @@ set -eu
 
 API_BASE_URL_JSON=$(jq -Rn --arg url "$API_BASE_URL" '$url')
 export API_BASE_URL_JSON
+
+config_file=/var/lib/nginx/html/config.js
+temporary_file="${config_file}.tmp"
 
 awk '
   {
@@ -122,20 +196,27 @@ awk '
         substr($0, 1, position - 1),
         ENVIRON["API_BASE_URL_JSON"],
         substr($0, position + length(marker))
+      replacements++
     } else {
       print
     }
   }
-' /etc/eduway/config.js.template \
-  > /var/lib/nginx/html/config.js
+  END {
+    if (replacements != 1) {
+      print "expected exactly one API URL placeholder in config template" > "/dev/stderr"
+      exit 1
+    }
+  }
+' /etc/eduway/config.js.template > "$temporary_file"
 
+mv "$temporary_file" "$config_file"
 exec nginx -g 'daemon off;'
 ```
 
 </details>
 
 <details>
-<summary>Example <code>config.js.template</code></summary>
+<summary><code>config.js.template</code></summary>
 
 ```js
 window.EDUWAY_CONFIG = Object.freeze({
@@ -145,22 +226,7 @@ window.EDUWAY_CONFIG = Object.freeze({
 
 </details>
 
-After implementation, build the image without specifying the backend URL:
+#### Container build status
 
-```sh
-docker build \
-  -f frontend/flutter/Dockerfile \
-  -t eduway-frontend:1.0.0 \
-  frontend/flutter
-```
-
-Set the URL when starting the container:
-
-```sh
-docker run --rm -p 8080:80 \
-  -e API_BASE_URL=https://api.example.com \
-  eduway-frontend:1.0.0
-```
-
-The API URL is public client configuration and must not contain secrets. Use an
-HTTPS backend URL when serving the frontend over HTTPS.
+- Flutter SDK `3.27.0`: Docker image build succeeded.
+- Flutter SDK `3.50.0`: not tried yet.

@@ -4,7 +4,7 @@ import 'package:http/http.dart' as http;
 import '../config.dart';
 
 class ApiService {
-  static const String baseUrl = AppConfig.apiBaseUrl;
+  static String get baseUrl => AppConfig.apiBaseUrl;
 
   // 1. Отримання предметів (GET /api/subjects)
   static Future<List<dynamic>> fetchSubjects() async {

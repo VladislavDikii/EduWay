@@ -29,6 +29,16 @@ services:
       seed:
         condition: service_completed_successfully
 
+  frontend:
+    build:
+      context: ./frontend/flutter
+    environment:
+      API_BASE_URL: http://127.0.0.1:8000
+    ports:
+      - "8080:80"
+    depends_on:
+      - backend
+
   seed:
     build: ./database
     environment:
