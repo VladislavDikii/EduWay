@@ -22,6 +22,15 @@ jobs:
       - name: Verify AWS credentials
         run: aws sts get-caller-identity
 
+      - name: Verify ECR repository exists
+        env:
+          ECR_REPOSITORY: eduway2026dbseeder
+        run: |
+          aws ecr describe-repositories \
+            --repository-names "$ECR_REPOSITORY" \
+            --region "$AWS_DEFAULT_REGION" \
+            >/dev/null
+
       - name: Login to Amazon ECR
         id: login-ecr
         uses: aws-actions/amazon-ecr-login@v2
