@@ -18,10 +18,26 @@ jobs:
   verify_creds:
     runs-on: ubuntu-latest
     steps:
+      - name: Verify AWS credentials
+        run: aws sts get-caller-identity
+
+  keypair:
+    runs-on: ubuntu-latest
+    needs: [verify_creds]
+
+    steps:
       - name: Checkout code
         uses: actions/checkout@v7
         with:
           ref: ${{ inputs.branch }}
 
-      - name: Verify AWS credentials
-        run: aws sts get-caller-identity
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v4.0.1
+        with:
+          terraform_version: 1.14.1
+
+      - name: Terraform init/apply
+        working-directory: "terraform/aws/modules/keypair"
+        run: |
+          pwd
+          terraform init && terraform apply -auto-approve      
