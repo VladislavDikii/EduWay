@@ -41,3 +41,24 @@ jobs:
         run: |
           pwd
           terraform init && terraform destroy -auto-approve
+
+  network:
+    runs-on: ubuntu-latest
+    needs: [verify_creds]
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.branch }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v4.0.1
+        with:
+          terraform_version: 1.14.1
+
+      - name: Terraform init/destroy
+        working-directory: "terraform/aws/modules/network"
+        run: |
+          pwd
+          terraform init && terraform destroy -auto-approve          
