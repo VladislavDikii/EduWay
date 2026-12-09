@@ -1,0 +1,66 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: POSTGRES_USER_PLACEHOLDER
+      POSTGRES_PASSWORD: POSTGRES_PASSWORD_PLACEHOLDER
+      POSTGRES_DB: POSTGRES_DB_PLACEHOLDER
+    volumes:
+      - ".db_files:/var/lib/postgresql/data"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U POSTGRES_USER_PLACEHOLDER -d POSTGRES_PASSWORD_PLACEHOLDER"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+    networks:
+      - app-network
+
+  backend:
+    image: eduway-backend:1.0.0
+    environment:
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_NAME: POSTGRES_DB_PLACEHOLDER
+      DB_USER: POSTGRES_USER_PLACEHOLDER
+      DB_PASSWORD: POSTGRES_PASSWORD_PLACEHOLDER
+    ports:
+      - "8000:8000"
+    networks:
+      - app-network
+    depends_on:
+      db:
+        condition: service_healthy
+      seed:
+        condition: service_completed_successfully
+
+  frontend:
+    image: eduway-frontend:1.0.0
+    environment:
+      API_BASE_URL: http://exam.eduway2026.org
+    volumes:
+      - /opt/compose/proxy.conf:/etc/nginx/http.d/frontend.conf:ro
+    ports:
+      - "80:80"
+    networks:
+      - app-network
+    depends_on:
+      - backend
+
+  seed:
+    build: ./database
+    environment:
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_NAME: POSTGRES_DB_PLACEHOLDER
+      DB_USER: POSTGRES_USER_PLACEHOLDER
+      DB_PASSWORD: POSTGRES_PASSWORD_PLACEHOLDER
+    networks:
+      - app-network
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+networks:
+  app-network:
+    driver: bridge

@@ -5,6 +5,10 @@ resource "aws_instance" "main" {
   key_name               = data.aws_key_pair.main.key_name
   subnet_id              = data.aws_subnet.main.id
   vpc_security_group_ids = [data.aws_security_group.main.id]
+  user_data = templatefile("install_app.tftpl", {
+    compose_content    = file("docker-compose.yaml")
+    proxy_content      = file("proxy.conf")
+  })
 
   root_block_device {
     encrypted   = true
