@@ -3,9 +3,10 @@
 This Terraform configuration creates one EC2 instance using the latest matching
 Ubuntu 24.04 AMI, an encrypted root disk, the EduWay subnet, security group, and
 key pair, and associates the Elastic IP managed by the EIP module. It also
-creates a custom EC2-trusted IAM role for future use. The role has no policies,
-instance profile, or attachment to the EC2 instance yet. This module does not
-configure user data or install application software.
+creates an EC2-trusted IAM role and instance profile, then attaches the profile
+to the instance. The role has the Amazon ECR pull-only and AWS Secrets Manager
+read-only managed policies attached. This module does not configure user data
+or install application software.
 
 ## Prerequisites
 
@@ -60,7 +61,8 @@ terraform plan
 ```
 
 Review the plan to confirm the AMI, instance type, network resources, key pair,
-Elastic IP association, disk size, and IAM role.
+Elastic IP association, disk size, IAM role, attached policies, and instance
+profile.
 
 ## Create the instance
 
@@ -76,9 +78,10 @@ Terraform stores this module's state at
 ## Destroy the instance
 
 Destroying this module terminates the EC2 instance, removes its EIP association,
-and deletes the custom IAM role. The Elastic IP itself remains allocated, and
-the EIP module's DNS record remains in place. Confirm that the instance and role
-are no longer needed before proceeding.
+and deletes the instance profile, its custom IAM role, and the role's policy
+attachments. The Elastic IP itself remains allocated, and the EIP module's DNS
+record remains in place. Confirm that the instance and role are no longer
+needed before proceeding.
 
 From this directory, inspect the destruction plan:
 

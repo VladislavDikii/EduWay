@@ -13,6 +13,8 @@ resource "aws_instance" "main" {
     tags = local.disk_tags
   }
 
+  iam_instance_profile = aws_iam_instance_profile.ec2_profile.name
+
   tags = local.ec2_tags
 }
 
