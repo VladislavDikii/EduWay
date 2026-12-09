@@ -21,9 +21,30 @@ jobs:
       - name: Verify AWS credentials
         run: aws sts get-caller-identity
 
-  keypair:
+  ec2:
     runs-on: ubuntu-latest
     needs: [verify_creds]
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.branch }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v4.0.1
+        with:
+          terraform_version: 1.14.1
+
+      - name: Terraform init/destroy
+        working-directory: "terraform/aws/modules/ec2"
+        run: |
+          pwd
+          terraform init && terraform destroy -auto-approve
+
+  keypair:
+    runs-on: ubuntu-latest
+    needs: [ec2]
 
     steps:
       - name: Checkout code
@@ -44,7 +65,7 @@ jobs:
 
   network:
     runs-on: ubuntu-latest
-    needs: [verify_creds]
+    needs: [ec2]
 
     steps:
       - name: Checkout code
@@ -65,7 +86,7 @@ jobs:
 
   eip:
     runs-on: ubuntu-latest
-    needs: [verify_creds]
+    needs: [ec2]
 
     steps:
       - name: Checkout code

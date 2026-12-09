@@ -86,3 +86,24 @@ jobs:
           echo app_name    = \"exam\" >> terraform.tfvars
           cat terraform.tfvars
           terraform init && terraform apply -auto-approve
+
+  ec2:
+    runs-on: ubuntu-latest
+    needs: [keypair,network,eip]
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.branch }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v4.0.1
+        with:
+          terraform_version: 1.14.1
+
+      - name: Terraform init/apply
+        working-directory: "terraform/aws/modules/ec2"
+        run: |
+          pwd
+          terraform init && terraform apply -auto-approve
