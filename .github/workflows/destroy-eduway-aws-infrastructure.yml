@@ -9,21 +9,101 @@ on:
         default: main
         type: string
 
+env:
+  AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+  AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+  AWS_REGION: ${{ secrets.AWS_DEFAULT_REGION }}
+
 jobs:
-  build:
+  verify_creds:
     runs-on: ubuntu-latest
+    steps:
+      - name: Verify AWS credentials
+        run: aws sts get-caller-identity
+
+  ec2:
+    runs-on: ubuntu-latest
+    needs: [verify_creds]
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
         with:
           ref: ${{ inputs.branch }}
 
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v6
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v4.0.1
         with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region: ${{ secrets.AWS_DEFAULT_REGION }}
+          terraform_version: 1.14.1
 
-      - name: Verify AWS credentials
-        run: aws sts get-caller-identity
+      - name: Terraform init/destroy
+        working-directory: "terraform/aws/modules/ec2"
+        run: |
+          pwd
+          terraform init && terraform destroy -auto-approve
+
+  keypair:
+    runs-on: ubuntu-latest
+    needs: [ec2]
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.branch }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v4.0.1
+        with:
+          terraform_version: 1.14.1
+
+      - name: Terraform init/destroy
+        working-directory: "terraform/aws/modules/keypair"
+        run: |
+          pwd
+          terraform init && terraform destroy -auto-approve
+
+  network:
+    runs-on: ubuntu-latest
+    needs: [ec2]
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.branch }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v4.0.1
+        with:
+          terraform_version: 1.14.1
+
+      - name: Terraform init/destroy
+        working-directory: "terraform/aws/modules/network"
+        run: |
+          pwd
+          terraform init && terraform destroy -auto-approve
+
+  eip:
+    runs-on: ubuntu-latest
+    needs: [ec2]
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.branch }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v4.0.1
+        with:
+          terraform_version: 1.14.1
+
+      - name: Terraform init/destroy
+        working-directory: "terraform/aws/modules/eip"
+        run: |
+          pwd
+          echo domain_name = \"eduway2026.org\" > terraform.tfvars
+          echo app_name    = \"exam\" >> terraform.tfvars
+          cat terraform.tfvars          
+          terraform init && terraform destroy -auto-approve
