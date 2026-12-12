@@ -5,6 +5,13 @@ resource "aws_instance" "main" {
   key_name               = data.aws_key_pair.main.key_name
   subnet_id              = data.aws_subnet.main.id
   vpc_security_group_ids = [data.aws_security_group.main.id]
+  user_data = templatefile("install_app.tftpl", {
+    compose_content    = file("docker-compose.yaml")
+    proxy_content      = file("proxy.conf")
+    ecr_region         = var.region
+    app_fqdn           = format("%s.%s", var.app_name, var.domain_name)
+    db_pw_secret       = var.db_pw_secret
+  })
 
   root_block_device {
     encrypted   = true
@@ -12,6 +19,8 @@ resource "aws_instance" "main" {
 
     tags = local.disk_tags
   }
+
+  iam_instance_profile = aws_iam_instance_profile.ec2_profile.name
 
   tags = local.ec2_tags
 }

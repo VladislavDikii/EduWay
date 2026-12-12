@@ -96,3 +96,11 @@ docker push "${ECR_REGISTRY}/${ECR_REPOSITORY}:1.0.0"
 The ECR repository must exist before pushing. The commands above assume that
 Terraform created `eduway2026backend`; use the repository name configured in
 `terraform.tfvars` if it differs.
+
+## EC2 deployment
+
+The EC2 Compose configuration pulls
+`eduway2026backend:1.0.0` from this repository. Publish that tag before running
+the manual **Deploy EduWay AWS Infrastructure** workflow, which starts the
+application stack on EC2. The complete deployment prerequisites and workflow
+order are documented in the [AWS Terraform guide](../terraform/aws/README.md#github-actions-deployment-and-teardown).

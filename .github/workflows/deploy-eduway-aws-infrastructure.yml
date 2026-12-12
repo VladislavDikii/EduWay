@@ -13,6 +13,9 @@ env:
   AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
   AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
   AWS_REGION: ${{ secrets.AWS_DEFAULT_REGION }}
+  DB_PW_SECRET: ${{ secrets.DB_PW_SECRET }}
+  APP_NAME: ${{ vars.APP_NAME }}
+  DOMAIN_NAME: ${{ vars.DOMAIN_NAME }}
 
 jobs:
   verify_creds:
@@ -82,8 +85,10 @@ jobs:
         working-directory: "terraform/aws/modules/eip"
         run: |
           pwd
-          echo domain_name = \"eduway2026.org\" > terraform.tfvars
-          echo app_name    = \"exam\" >> terraform.tfvars
+          cat > terraform.tfvars <<EOF
+          domain_name = "$DOMAIN_NAME"
+          app_name    = "$APP_NAME"
+          EOF
           cat terraform.tfvars
           terraform init && terraform apply -auto-approve
 
@@ -106,4 +111,10 @@ jobs:
         working-directory: "terraform/aws/modules/ec2"
         run: |
           pwd
+          cat > terraform.tfvars <<EOF
+          domain_name  = "$DOMAIN_NAME"
+          app_name     = "$APP_NAME"
+          db_pw_secret = "$DB_PW_SECRET"
+          EOF
+          cat terraform.tfvars
           terraform init && terraform apply -auto-approve
