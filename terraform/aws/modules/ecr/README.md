@@ -126,15 +126,16 @@ docker push \
 
 Replace the local image name and ECR repository name as needed.
 
-## Future automation
+## GitHub Actions image publishing and deployment
 
-Eventually, infrastructure provisioning and image publishing can be automated
-with GitHub Actions or a similar CI/CD system. A workflow could validate and
-plan Terraform changes, apply approved changes, build the backend, frontend,
-and database seeder images, then push them to their ECR repositories.
+Manual GitHub Actions workflows build and push the backend, frontend, and
+database seeder images to these repositories. Each currently publishes the
+`1.0.0` tag expected by the EC2 Compose configuration. Run all three image
+publishing workflows after creating the repositories and before running the
+manual **Deploy EduWay AWS Infrastructure** workflow.
 
-The workflow should use an appropriately scoped AWS identity. Where supported,
-prefer short-lived credentials through GitHub Actions OIDC over long-lived AWS
-access keys stored as repository secrets. Keep infrastructure changes and image
-publishing steps reviewable, and require approval before applying production
-infrastructure changes.
+The deployment and teardown workflows, their required GitHub secrets and
+variables, and their module order are described in the
+[AWS Terraform guide](../../README.md#github-actions-deployment-and-teardown).
+The workflows currently use AWS access-key secrets; use an appropriately
+scoped identity and require approval before applying production infrastructure.

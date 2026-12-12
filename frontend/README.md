@@ -78,6 +78,17 @@ docker push "${ECR_REGISTRY}/${ECR_REPOSITORY}:1.0.0"
 The repository name must match the one configured in `terraform.tfvars`.
 Replace `1.0.0` with the image version you are publishing.
 
+#### EC2 deployment
+
+The EC2 Compose configuration pulls `eduway2026frontend:1.0.0` from ECR and
+sets its API base URL to `http://<APP_NAME>.<DOMAIN_NAME>`. The frontend's
+Nginx proxy forwards API and documentation requests to the backend service on
+the Compose network. Publish the image with the expected tag before running
+the manual **Deploy EduWay AWS Infrastructure** workflow. The current EC2
+deployment serves HTTP only; HTTPS/TLS termination is not configured yet. See
+the [AWS Terraform guide](../terraform/aws/README.md#github-actions-deployment-and-teardown)
+for the workflow inputs and deployment order.
+
 #### Local Compose API routing options
 
 Run these commands from the repository root. The default local setup sends API

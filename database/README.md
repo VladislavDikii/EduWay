@@ -70,3 +70,12 @@ docker push "${ECR_REGISTRY}/${ECR_REPOSITORY}:1.0.0"
 
 The ECR repository name must match the one configured in `terraform.tfvars`.
 Replace `1.0.0` with the image version you are publishing.
+
+## EC2 deployment
+
+The EC2 Compose configuration pulls
+`eduway2026dbseeder:1.0.0` from ECR. Publish that tag before running the manual
+**Deploy EduWay AWS Infrastructure** workflow. The seeder runs once after the
+database is healthy and before the backend starts. See the
+[AWS Terraform guide](../terraform/aws/README.md#github-actions-deployment-and-teardown)
+for deployment prerequisites and workflow order.

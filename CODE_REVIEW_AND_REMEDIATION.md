@@ -74,23 +74,33 @@ Relevant code: `frontend/flutter/lib/services/api_service.dart`, including
 - [ ] Remove or explicitly label fallback subject data if it is only for
   development.
 
-### Medium: EC2 module creates an instance without application deployment
+### Medium: EC2 application bootstrap has security and HTTPS gaps
 
-The EC2 Terraform module provisions an instance and associates an Elastic IP,
-but the instance resource has no user data or other application deployment
-configuration. The modules are managed independently, so the repository does
-not currently provide a single configuration that deploys the app end to end.
+The EC2 module now uses user data to install Docker and AWS CLI, retrieve the
+database password from Secrets Manager, authenticate to ECR, render the Compose
+and Nginx proxy files, and start the PostgreSQL, seeder, backend, and frontend
+services. The deployment and teardown workflows and their prerequisites are
+documented in `terraform/aws/README.md` and the EC2 module README.
 
-Relevant code: `terraform/aws/modules/ec2/main.tf` and the AWS Terraform
-documentation.
+The bootstrap currently substitutes the decoded database password into
+`/opt/compose/docker-compose.yaml` as plaintext using `sed`, which can also
+mis-handle passwords containing `sed` replacement characters. HTTPS/TLS
+termination is not configured. The network module disables HTTP ingress by
+default, so access currently depends on a manually added rule that is not
+managed by Terraform.
+
+Relevant code: `terraform/aws/modules/ec2/`,
+`terraform/aws/modules/network/`, and the deployment workflows in
+`.github/workflows/`.
 
 **Remediation tracking**
 
-- [ ] Document the intended deployment steps after instance provisioning, or
-  add an explicit deployment mechanism.
-- [ ] Document how the backend, database seeder, and any frontend hosting are
-  connected in the deployed environment.
-- [ ] Review the deployment instructions from a clean environment.
+- [ ] Pass the database password through a protected file or Compose secret and
+  support passwords with arbitrary characters.
+- [ ] Configure HTTPS/TLS termination and manage the required ingress rules in
+  Terraform.
+- [ ] Review the deployment instructions and verify deployment from a clean
+  environment.
 
 ## Documentation follow-up
 

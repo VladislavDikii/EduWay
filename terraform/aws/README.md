@@ -1,7 +1,9 @@
 # Terraform — AWS Infrastructure
 
 This directory contains shared AWS infrastructure guidance and Terraform
-modules. Each module is managed independently from its own directory.
+modules. Each module has independent Terraform state and can be managed from
+its own directory. GitHub Actions workflows also orchestrate the AWS modules
+for application deployment and teardown.
 
 ## AWS credentials
 
@@ -96,11 +98,44 @@ provisioning, DNS setup, and destruction instructions.
 ### EC2 instance
 
 [`modules/ec2/`](modules/ec2/) creates an EduWay EC2 instance and associates it
-with the Elastic IP provisioned by the EIP module. Its README describes the
-prerequisite modules and provisioning order.
+with the Elastic IP provisioned by the EIP module. On first boot, EC2 user data
+installs Docker, retrieves the database password from Secrets Manager, pulls
+the backend, frontend, and database seeder images from ECR, and starts the
+Compose stack. The current deployment serves HTTP; HTTPS/TLS termination is
+not configured yet. See the module README for its inputs, secret format, and
+bootstrap behavior.
 
 See [`modules/ec2/README.md`](modules/ec2/README.md) for configuration,
 provisioning, and destruction instructions.
+
+### GitHub Actions deployment and teardown
+
+The manual **Deploy EduWay AWS Infrastructure** workflow provisions the
+keypair, network, EIP/DNS record, and EC2 application host. Before running it:
+
+1. Create the Terraform state bucket described above.
+2. Create the ECR repositories and publish the backend, frontend, and database
+   seeder images with the `1.0.0` tags expected by the EC2 Compose file.
+3. Create the database password secret in AWS Secrets Manager. Its `SecretString`
+   must be the base64-encoded password expected by the EC2 bootstrap.
+4. Configure these GitHub repository secrets: `AWS_ACCESS_KEY_ID`,
+   `AWS_SECRET_ACCESS_KEY`, `AWS_DEFAULT_REGION`, and `DB_PW_SECRET`. The last
+   value is the database secret's name or ARN, not its password.
+5. Configure the GitHub repository variables `APP_NAME` and `DOMAIN_NAME`.
+   They must match the EIP settings; together they form the public app hostname.
+
+The workflow applies `keypair`, `network`, and `eip` before `ec2`. The network
+module disables inbound HTTP by default, and the workflow does not override
+that setting. Since the current EC2 proxy serves HTTP on port 80, the manually
+added inbound HTTP rule is not managed by Terraform. Configure and pass the
+network ingress setting through the workflow for repeatable deployments. The
+current setup does not provide HTTPS/TLS termination.
+
+The manual **Destroy EduWay AWS Infrastructure** workflow destroys EC2 first,
+then removes the keypair, network, EIP, and DNS record. It does not delete the
+ECR repositories or the database password secret. Review the workflow and its
+target branch before running it; each module retains its Terraform state in the
+shared S3 bucket.
 
 ### SSH key secrets
 

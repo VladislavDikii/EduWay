@@ -9,6 +9,22 @@ file. Base64 encoding is not encryption.
 Both secrets receive the EduWay project tags. This module uses local Terraform
 state and has no remote backend configuration.
 
+## Database password used by the EC2 deployment
+
+The database password secret is separate from the SSH key secrets managed by
+this module. Create and maintain it in AWS Secrets Manager before deploying the
+EC2 application. The EC2 bootstrap expects the secret's `SecretString` to
+contain the database password encoded with base64; it retrieves and decodes the
+value at startup. Base64 is an encoding, not encryption; Secrets Manager
+encrypts secret values at rest.
+
+Set the GitHub Actions secret `DB_PW_SECRET` to this database secret's name or
+ARN. The workflow passes the identifier to the EC2 Terraform module; the EC2
+instance profile reads the value at startup. The current bootstrap substitutes
+the decoded password into `/opt/compose/docker-compose.yaml` as plaintext.
+Restrict access to the instance and its files until the deployment is changed
+to use a protected secret file.
+
 ## Prerequisites
 
 - Terraform installed

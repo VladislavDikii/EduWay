@@ -5,24 +5,50 @@ Ubuntu 24.04 AMI, an encrypted root disk, the EduWay subnet, security group, and
 key pair, and associates the Elastic IP managed by the EIP module. It also
 creates an EC2-trusted IAM role and instance profile, then attaches the profile
 to the instance. The role has the Amazon ECR pull-only and AWS Secrets Manager
-read-only managed policies attached. This module does not configure user data
-or install application software.
+read-only managed policies attached.
+
+On first boot, EC2 user data installs Docker, Docker Compose, and the AWS CLI;
+retrieves the AWS account ID and database password; logs in to ECR; writes the
+Compose and Nginx proxy configuration; substitutes the deployment values; and
+starts the application stack. The Compose setup runs PostgreSQL, the database
+seeder, the FastAPI backend, and the Flutter web frontend. The frontend's Nginx
+proxy forwards API requests to the backend.
+
+The current proxy serves HTTP on port 80. HTTPS/TLS termination is not
+configured by this module yet. The bootstrap currently substitutes the decoded
+database password into `/opt/compose/docker-compose.yaml` as plaintext; protect
+access to the instance and its encrypted root disk accordingly.
 
 ## Prerequisites
 
 - Terraform installed
 - AWS credentials configured for the account where the instance should be created
 - An IAM identity with permission to manage EC2 instances, EIP associations, IAM
-  roles, and access the S3 Terraform state bucket
+  roles, pass the EC2 role to the instance (`iam:PassRole`), and access the S3
+  Terraform state bucket
 - The Terraform state bucket `eduway2026-tfstate-bucket` already created in
   `eu-central-1`
+- The backend, frontend, and database seeder images pushed to ECR with the
+  `1.0.0` tags used by `docker-compose.yaml`
+- A Secrets Manager secret containing the base64-encoded database password in
+  its `SecretString`. The EC2 instance profile retrieves and decodes this value
+  during bootstrap.
 
 See [`../../README.md`](../../README.md) for AWS credentials and state bucket
 setup instructions.
 
 The network, keypair, and EIP modules must already have been applied. The EIP
 module also requires the existing public Route 53 hosted zone used for its A
-record.
+record. The `app_name` and `domain_name` inputs to this module must match the
+values used by EIP: EC2 combines them as `<app_name>.<domain_name>` for the
+frontend URL, and EIP creates the A record for that name pointing to the
+Elastic IP. In the GitHub Actions workflows, these values come from the
+`APP_NAME` and `DOMAIN_NAME` GitHub Actions variables.
+
+The database password secret identifier is supplied as `db_pw_secret`. It is
+the Secrets Manager name or ARN, not the password itself. When using the GitHub
+Actions workflows, `DB_PW_SECRET` is a GitHub Actions secret containing this
+identifier.
 
 ## Provisioning order
 
@@ -46,7 +72,17 @@ defaults:
 cp terraform.tfvars.example terraform.tfvars
 ```
 
-Set `ec2_instance_type` and `ec2_disk_size` as needed. The root disk is encrypted.
+Set `ec2_instance_type` and `ec2_disk_size` as needed, and provide the required
+`domain_name`, `app_name`, and `db_pw_secret` values. For example:
+
+```hcl
+domain_name  = "example.org"
+app_name     = "exam"
+db_pw_secret = "eduway/database-password"
+```
+
+Use the same domain and app name as the EIP module. Set `db_pw_secret` to the
+name or ARN of the existing Secrets Manager secret. The root disk is encrypted.
 `terraform.tfvars` is local configuration and is excluded from version control.
 
 ## Initialize and review
@@ -62,7 +98,8 @@ terraform plan
 
 Review the plan to confirm the AMI, instance type, network resources, key pair,
 Elastic IP association, disk size, IAM role, attached policies, and instance
-profile.
+profile. Confirm that the EIP, ECR repositories and image tags, domain name, and
+database secret identifier are the intended ones before applying.
 
 ## Create the instance
 
@@ -71,6 +108,12 @@ If the plan is correct, apply it:
 ```sh
 terraform apply
 ```
+
+After the instance starts, cloud-init runs the bootstrap script. Check its log
+at `/var/log/cloud-init-output.log` if the application stack does not start.
+When bootstrap succeeds, browse to `http://<app_name>.<domain_name>`. The
+security group must allow inbound HTTP for this URL to be reachable; this
+module does not configure HTTPS/TLS termination.
 
 Terraform stores this module's state at
 `modules/ec2/terraform.tfstate` in the shared S3 state bucket.

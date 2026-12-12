@@ -1,2 +1,9 @@
 ec2_instance_type = "t3.small"
 ec2_disk_size     = 20
+
+# Match these values with the EIP module configuration.
+domain_name = "example.org"
+app_name    = "exam"
+
+# Secrets Manager secret name or ARN; this is not the database password.
+db_pw_secret = "eduway/database-password"

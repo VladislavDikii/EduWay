@@ -78,13 +78,19 @@ This removes the network resources but leaves the shared S3 state bucket and
 the module's state file in place. Do not delete the state bucket while other
 Terraform modules still use it.
 
-## Future automation
+## GitHub Actions deployment
 
-Infrastructure provisioning could eventually be automated with GitHub Actions
-or a similar CI/CD system. A workflow could run Terraform formatting and
-validation checks, create a plan for review, and apply approved network changes.
+The manual **Deploy EduWay AWS Infrastructure** and
+**Destroy EduWay AWS Infrastructure** GitHub Actions workflows apply and remove
+this network module as part of the full deployment. See the
+[AWS Terraform guide](../../README.md#github-actions-deployment-and-teardown)
+for workflow prerequisites and module order.
 
-The workflow should use an appropriately scoped AWS identity. Where supported,
-prefer short-lived credentials through GitHub Actions OIDC over long-lived AWS
-access keys stored as repository secrets. Keep infrastructure changes
-reviewable and require approval before applying production changes.
+The network module disables HTTP ingress by default. The deployment workflow
+currently applies those defaults and does not pass an HTTP override. The EC2
+frontend and Nginx proxy serve HTTP on port 80, so the manually added inbound
+HTTP rule is not managed by Terraform. To make access repeatable, configure
+`allow_http` in Terraform and pass that configuration through the workflow.
+HTTPS/TLS termination is not configured yet. The workflows currently use AWS
+access-key secrets; use an appropriately scoped identity and require approval
+before applying production infrastructure.
