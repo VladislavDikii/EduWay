@@ -15,21 +15,30 @@ Run from the repository root:
 docker build -t eduway-secrets -f secrets/Dockerfile secrets
 ```
 
-## Run the tool
+## Configure and run the tool
 
-Pass AWS credentials and the default region into the container at runtime:
+Copy `.env.example` to `.env` and add AWS credentials and the default region.
+The local `.env` file is ignored by Git because it may contain credentials.
+`GENERATE_AND_PUBLISH_DB_PASSWORD` controls database password generation and
+publishing, and `RETRIEVE_AND_PUBLISH_TLS_CERTIFICATE_BUNDLE` controls the TLS
+bundle sequence. Both default to `false` if omitted; only `true` and `false`
+are accepted, case-insensitively. The tool prints a hint for each disabled
+sequence explaining which setting to change in `secrets/.env`.
 
 ```sh
+cp secrets/.env.example secrets/.env
+# Add AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, and AWS_DEFAULT_REGION to secrets/.env
+
 docker run --rm \
-  -e AWS_ACCESS_KEY_ID \
-  -e AWS_SECRET_ACCESS_KEY \
-  -e AWS_DEFAULT_REGION \
+  --env-file secrets/.env \
   eduway-secrets
 ```
 
-The tool checks that these variables are present, verifies the AWS identity
-with STS, then generates and stores the password. It does not print the
-password by default.
+When database password generation is enabled, the tool checks that the AWS
+variables are present, verifies the AWS identity with STS, then generates and
+stores the password. It does not print the password by default. The TLS bundle
+sequence is currently a placeholder that prints `Retrieving TLS bundle` when
+enabled.
 
 The AWS identity needs permission to call:
 
