@@ -8,6 +8,9 @@ resource "aws_instance" "main" {
   user_data = templatefile("install_app.tftpl", {
     compose_content    = file("docker-compose.yaml")
     proxy_content      = file("proxy.conf")
+    ecr_region         = var.region
+    app_fqdn           = format("%s.%s", var.app_name, var.domain_name)
+    db_pw_secret       = var.db_pw_secret
   })
 
   root_block_device {

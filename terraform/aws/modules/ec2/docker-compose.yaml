@@ -2,13 +2,13 @@ services:
   db:
     image: postgres:16
     environment:
-      POSTGRES_USER: POSTGRES_USER_PLACEHOLDER
-      POSTGRES_PASSWORD: POSTGRES_PASSWORD_PLACEHOLDER
-      POSTGRES_DB: POSTGRES_DB_PLACEHOLDER
+      POSTGRES_USER: eduway
+      POSTGRES_PASSWORD: "POSTGRES_PASSWORD_PLACEHOLDER"
+      POSTGRES_DB: eduway
     volumes:
       - ".db_files:/var/lib/postgresql/data"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U POSTGRES_USER_PLACEHOLDER -d POSTGRES_PASSWORD_PLACEHOLDER"]
+      test: ["CMD-SHELL", "pg_isready -U eduway -d eduway"]
       interval: 3s
       timeout: 3s
       retries: 10
@@ -16,13 +16,13 @@ services:
       - app-network
 
   backend:
-    image: eduway-backend:1.0.0
+    image: AWS_ACCOUNT_PLACEHOLDER.dkr.ecr.ECR_REGION_PLACEHOLDER.amazonaws.com/eduway2026backend:1.0.0
     environment:
       DB_HOST: db
       DB_PORT: "5432"
-      DB_NAME: POSTGRES_DB_PLACEHOLDER
-      DB_USER: POSTGRES_USER_PLACEHOLDER
-      DB_PASSWORD: POSTGRES_PASSWORD_PLACEHOLDER
+      DB_NAME: eduway
+      DB_USER: eduway
+      DB_PASSWORD: "POSTGRES_PASSWORD_PLACEHOLDER"
     ports:
       - "8000:8000"
     networks:
@@ -34,9 +34,9 @@ services:
         condition: service_completed_successfully
 
   frontend:
-    image: eduway-frontend:1.0.0
+    image: AWS_ACCOUNT_PLACEHOLDER.dkr.ecr.ECR_REGION_PLACEHOLDER.amazonaws.com/eduway2026frontend:1.0.0
     environment:
-      API_BASE_URL: http://exam.eduway2026.org
+      API_BASE_URL: http://APP_FQDN_PLACEHOLDER
     volumes:
       - /opt/compose/proxy.conf:/etc/nginx/http.d/frontend.conf:ro
     ports:
@@ -47,13 +47,13 @@ services:
       - backend
 
   seed:
-    build: ./database
+    image: AWS_ACCOUNT_PLACEHOLDER.dkr.ecr.ECR_REGION_PLACEHOLDER.amazonaws.com/eduway2026dbseeder:1.0.0
     environment:
       DB_HOST: db
       DB_PORT: "5432"
-      DB_NAME: POSTGRES_DB_PLACEHOLDER
-      DB_USER: POSTGRES_USER_PLACEHOLDER
-      DB_PASSWORD: POSTGRES_PASSWORD_PLACEHOLDER
+      DB_NAME: eduway
+      DB_USER: eduway
+      DB_PASSWORD: "POSTGRES_PASSWORD_PLACEHOLDER"
     networks:
       - app-network
     depends_on:

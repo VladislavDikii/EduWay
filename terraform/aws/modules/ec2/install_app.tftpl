@@ -1,4 +1,6 @@
 #!/bin/bash
+set -euo pipefail
+
 # Add Docker's official GPG key:
 apt update -y
 apt install ca-certificates curl gnupg lsb-release -y
@@ -17,6 +19,27 @@ apt install docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-co
 # Install AWS CLI
 snap install aws-cli --classic
 
+# Get AWS Account ID
+AWS_ACCOUNT_ID=""
+for attempt in {1..10}; do
+  AWS_ACCOUNT_ID=$(aws sts get-caller-identity \
+    --query Account \
+    --output text \
+    --region ${ecr_region}) && break
+  sleep 6
+done
+
+if [[ ! "$AWS_ACCOUNT_ID" =~ ^[0-9]{12}$ ]]; then
+  echo "Could not retrieve a valid AWS account ID" >&2
+  exit 1
+fi
+
+# Get DB Password
+DB_PW=$(aws secretsmanager get-secret-value --secret-id ${db_pw_secret} --query SecretString --output text --region ${ecr_region} | base64 -d)
+
+# Log in to ECR
+aws ecr get-login-password --region ${ecr_region} | docker login --username AWS --password-stdin $AWS_ACCOUNT_ID.dkr.ecr.${ecr_region}.amazonaws.com
+
 # Write the Compose file
 mkdir /opt/compose
 cat <<'EOT' > /opt/compose/docker-compose.yaml
@@ -27,3 +50,12 @@ EOT
 cat <<'EOT' > /opt/compose/proxy.conf
 ${proxy_content}
 EOT
+
+sed -i s/ECR_REGION_PLACEHOLDER/${ecr_region}/g /opt/compose/docker-compose.yaml
+sed -i "s/AWS_ACCOUNT_PLACEHOLDER/$AWS_ACCOUNT_ID/g" /opt/compose/docker-compose.yaml
+sed -i "s/APP_FQDN_PLACEHOLDER/${app_fqdn}/g" /opt/compose/docker-compose.yaml
+sed -i "s/POSTGRES_PASSWORD_PLACEHOLDER/$DB_PW/g" /opt/compose/docker-compose.yaml
+
+# Start Docker Compose
+cd /opt/compose/
+docker compose -f docker-compose.yaml up -d
