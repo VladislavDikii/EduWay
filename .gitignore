@@ -11,8 +11,5 @@ __pycache__/
 crash.log
 terraform.tfvars
 
-# Local secrets tool environment (may contain AWS credentials)
-/secrets/.env
-
 # Include 'tfplan' files to ignore the plan output of command: terraform plan -out=tfplan
 *tfplan*
