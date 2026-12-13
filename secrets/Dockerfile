@@ -1,6 +1,6 @@
 FROM alpine:20260805
 
-RUN apk add --no-cache python3 py3-boto3
+RUN apk add --no-cache python3 py3-boto3 certbot certbot-dns-route53
 
 WORKDIR /app
 
