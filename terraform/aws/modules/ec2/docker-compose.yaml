@@ -23,8 +23,6 @@ services:
       DB_NAME: eduway
       DB_USER: eduway
       DB_PASSWORD: "POSTGRES_PASSWORD_PLACEHOLDER"
-    ports:
-      - "8000:8000"
     networks:
       - app-network
     depends_on:
@@ -36,11 +34,13 @@ services:
   frontend:
     image: AWS_ACCOUNT_PLACEHOLDER.dkr.ecr.ECR_REGION_PLACEHOLDER.amazonaws.com/eduway2026frontend:1.0.0
     environment:
-      API_BASE_URL: http://APP_FQDN_PLACEHOLDER
+      API_BASE_URL: https://APP_FQDN_PLACEHOLDER
     volumes:
       - /opt/compose/proxy.conf:/etc/nginx/http.d/frontend.conf:ro
+      - /opt/ssl/fullchain.pem:/etc/nginx/fullchain.pem:ro
+      - /opt/ssl/privkey.pem:/etc/nginx/privkey.pem:ro
     ports:
-      - "80:80"
+      - "443:443"
     networks:
       - app-network
     depends_on:

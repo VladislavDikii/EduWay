@@ -55,6 +55,15 @@ sed -i s/ECR_REGION_PLACEHOLDER/${ecr_region}/g /opt/compose/docker-compose.yaml
 sed -i "s/AWS_ACCOUNT_PLACEHOLDER/$AWS_ACCOUNT_ID/g" /opt/compose/docker-compose.yaml
 sed -i "s/APP_FQDN_PLACEHOLDER/${app_fqdn}/g" /opt/compose/docker-compose.yaml
 sed -i "s/POSTGRES_PASSWORD_PLACEHOLDER/$DB_PW/g" /opt/compose/docker-compose.yaml
+sed -i "s/APP_FQDN_PLACEHOLDER/${app_fqdn}/g" /opt/compose/proxy.conf
+
+# Download SSL cert files
+mkdir -p /opt/ssl
+umask 077
+aws secretsmanager get-secret-value --secret-id eduway2026_tls_certificate_bundle --query SecretString --output text | jq -r '.fullchain' | base64 -d > /opt/ssl/fullchain.pem
+aws secretsmanager get-secret-value --secret-id eduway2026_tls_certificate_bundle --query SecretString --output text | jq -r '.privkey' | base64 -d > /opt/ssl/privkey.pem
+chmod 644 /opt/ssl/fullchain.pem
+chmod 600 /opt/ssl/privkey.pem
 
 # Start Docker Compose
 cd /opt/compose/
