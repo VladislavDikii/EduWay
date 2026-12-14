@@ -55,7 +55,7 @@ variable "allow_http" {
   })
   description = "Whether to allow HTTP inbound and from which IPv4 CIDR"
   default = {
-    enabled   = false
+    enabled   = true
     cidr_ipv4 = "0.0.0.0/0"
   }
 }

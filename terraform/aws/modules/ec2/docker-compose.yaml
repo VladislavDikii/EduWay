@@ -40,6 +40,7 @@ services:
       - /opt/ssl/fullchain.pem:/etc/nginx/fullchain.pem:ro
       - /opt/ssl/privkey.pem:/etc/nginx/privkey.pem:ro
     ports:
+      - "80:80"
       - "443:443"
     networks:
       - app-network
