@@ -14,10 +14,13 @@ starts the application stack. The Compose setup runs PostgreSQL, the database
 seeder, the FastAPI backend, and the Flutter web frontend. The frontend's Nginx
 proxy forwards API requests to the backend.
 
-The current proxy serves HTTP on port 80. HTTPS/TLS termination is not
-configured by this module yet. The bootstrap currently substitutes the decoded
-database password into `/opt/compose/docker-compose.yaml` as plaintext; protect
-access to the instance and its encrypted root disk accordingly.
+The frontend Nginx proxy terminates HTTPS on port 443 using the TLS certificate
+bundle retrieved from Secrets Manager during bootstrap. HTTP requests on port
+80 receive a permanent redirect to the configured HTTPS hostname. The
+certificate must cover `<app_name>.<domain_name>`. The bootstrap also writes
+the decoded database password into `/opt/compose/docker-compose.yaml` as
+plaintext; protect access to the instance and its encrypted root disk
+accordingly.
 
 ## Prerequisites
 
@@ -33,6 +36,9 @@ access to the instance and its encrypted root disk accordingly.
 - A Secrets Manager secret containing the base64-encoded database password in
   its `SecretString`. The EC2 instance profile retrieves and decodes this value
   during bootstrap.
+- A Secrets Manager secret named `eduway2026_tls_certificate_bundle` containing
+  the Base64-encoded `fullchain.pem` and `privkey.pem` values. The EC2 instance
+  profile retrieves and decodes these files during bootstrap.
 
 See [`../../README.md`](../../README.md) for AWS credentials and state bucket
 setup instructions.
@@ -111,9 +117,10 @@ terraform apply
 
 After the instance starts, cloud-init runs the bootstrap script. Check its log
 at `/var/log/cloud-init-output.log` if the application stack does not start.
-When bootstrap succeeds, browse to `http://<app_name>.<domain_name>`. The
-security group must allow inbound HTTP for this URL to be reachable; this
-module does not configure HTTPS/TLS termination.
+When bootstrap succeeds, browse to
+`https://<app_name>.<domain_name>`. The security group must allow inbound
+HTTPS for the site to be reachable. Allow inbound HTTP as well if clients
+should be redirected from HTTP to HTTPS.
 
 Terraform stores this module's state at
 `modules/ec2/terraform.tfstate` in the shared S3 state bucket.

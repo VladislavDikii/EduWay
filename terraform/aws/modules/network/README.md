@@ -2,8 +2,8 @@
 
 This Terraform configuration creates a VPC, one public subnet, an internet
 gateway, a default route to the internet, and a security group. The defaults
-use `eu-central-1`, allow HTTPS from IPv4 clients, disable inbound SSH and HTTP,
-and allow all outbound IPv4 traffic.
+use `eu-central-1`, allow HTTPS and HTTP from their configured IPv4 CIDRs,
+disable inbound SSH, and allow all outbound IPv4 traffic.
 
 ## Prerequisites
 
@@ -86,11 +86,11 @@ this network module as part of the full deployment. See the
 [AWS Terraform guide](../../README.md#github-actions-deployment-and-teardown)
 for workflow prerequisites and module order.
 
-The network module disables HTTP ingress by default. The deployment workflow
-currently applies those defaults and does not pass an HTTP override. The EC2
-frontend and Nginx proxy serve HTTP on port 80, so the manually added inbound
-HTTP rule is not managed by Terraform. To make access repeatable, configure
-`allow_http` in Terraform and pass that configuration through the workflow.
-HTTPS/TLS termination is not configured yet. The workflows currently use AWS
-access-key secrets; use an appropriately scoped identity and require approval
-before applying production infrastructure.
+The network module controls inbound HTTP and HTTPS through `allow_http` and
+`allow_https`. The current defaults allow both from `0.0.0.0/0` and disable
+SSH. HTTP is exposed so the EC2 frontend can redirect requests to HTTPS; the
+frontend serves the application over HTTPS on port 443. The deployment
+workflow applies these module defaults unless overridden. Set narrower CIDRs
+or disable either rule in Terraform when appropriate. The workflows currently
+use AWS access-key secrets; use an appropriately scoped identity and require
+approval before applying production infrastructure.
