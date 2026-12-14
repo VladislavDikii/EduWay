@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../test_screen.dart';
 
-class TopicsPage extends StatelessWidget {
+class TopicsPage extends StatefulWidget {
   final String selectedSubject;
   final String userName;
   final Color surfaceColor;
@@ -25,19 +25,102 @@ class TopicsPage extends StatelessWidget {
   });
 
   @override
+  State<TopicsPage> createState() => _TopicsPageState();
+}
+
+class _TopicsPageState extends State<TopicsPage> {
+  late Future<List<dynamic>> _topicsFuture;
+  bool _loadingQuestions = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _reloadTopics();
+  }
+
+  @override
+  void didUpdateWidget(covariant TopicsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.selectedSubject != widget.selectedSubject) {
+      _reloadTopics();
+    }
+  }
+
+  void _reloadTopics() {
+    _topicsFuture = widget.fetchTopics(widget.selectedSubject);
+  }
+
+  Future<void> _openTopic(int realTopicId, String topicName) async {
+    if (_loadingQuestions) return;
+    setState(() => _loadingQuestions = true);
+    try {
+      final questions = await widget.fetchQuestions(realTopicId);
+      if (!mounted) return;
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => TestScreen(
+            topicIds: [realTopicId],
+            topicTitle: topicName,
+            subjectTitle: widget.selectedSubject,
+            questions: questions,
+            isDarkMode: widget.isDarkMode,
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.toString().replaceFirst('Exception: ', '')),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _loadingQuestions = false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     return FutureBuilder<List<dynamic>>(
-      future: fetchTopics(selectedSubject),
+      future: _topicsFuture,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Center(child: CircularProgressIndicator());
         }
 
         if (snapshot.hasError) {
+          final message =
+              snapshot.error.toString().replaceFirst('Exception: ', '');
           return Center(
-            child: Text(
-              'Помилка завантаження тем: ${snapshot.error}',
-              style: const TextStyle(color: Colors.redAccent),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.cloud_off_rounded,
+                    color: Colors.redAccent, size: 40),
+                const SizedBox(height: 12),
+                Text(
+                  'Помилка завантаження тем: $message',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.redAccent, fontSize: 15),
+                ),
+                const SizedBox(height: 16),
+                ElevatedButton.icon(
+                  onPressed: () {
+                    setState(() {
+                      _reloadTopics();
+                    });
+                  },
+                  icon: const Icon(Icons.refresh_rounded, color: Colors.white),
+                  label: const Text('Повторити',
+                      style: TextStyle(color: Colors.white)),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF2563EB),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12)),
+                  ),
+                ),
+              ],
             ),
           );
         }
@@ -49,10 +132,10 @@ class TopicsPage extends StatelessWidget {
             width: double.infinity,
             padding: const EdgeInsets.all(24),
             decoration: BoxDecoration(
-              color: surfaceColor.withValues(alpha: 0.85),
+              color: widget.surfaceColor.withValues(alpha: 0.85),
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
-                color: isDarkMode
+                color: widget.isDarkMode
                     ? Colors.white.withValues(alpha: 0.05)
                     : Colors.black.withValues(alpha: 0.05),
               ),
@@ -61,10 +144,10 @@ class TopicsPage extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  selectedSubject,
+                  widget.selectedSubject,
                   style: GoogleFonts.pixelifySans(
                     textStyle: TextStyle(
-                      color: textColor,
+                      color: widget.textColor,
                       fontSize: 28,
                       fontWeight: FontWeight.bold,
                     ),
@@ -73,15 +156,15 @@ class TopicsPage extends StatelessWidget {
                 const SizedBox(height: 8),
                 Text(
                   'Обирайте тему для перегляду та проходження квитків:',
-                  style: TextStyle(color: subtitleColor, fontSize: 14),
+                  style: TextStyle(color: widget.subtitleColor, fontSize: 14),
                 ),
                 const SizedBox(height: 20),
                 if (dbTopics.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 20.0),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 20.0),
                     child: Text(
                       'Теми не знайдені.',
-                      style: TextStyle(color: Colors.white70),
+                      style: TextStyle(color: widget.subtitleColor),
                     ),
                   )
                 else
@@ -102,12 +185,12 @@ class TopicsPage extends StatelessWidget {
                       return Container(
                         margin: const EdgeInsets.only(bottom: 12),
                         decoration: BoxDecoration(
-                          color: isDarkMode
+                          color: widget.isDarkMode
                               ? Colors.white.withValues(alpha: 0.05)
                               : Colors.black.withValues(alpha: 0.03),
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
-                            color: isDarkMode
+                            color: widget.isDarkMode
                                 ? Colors.white.withValues(alpha: 0.1)
                                 : Colors.black.withValues(alpha: 0.1),
                           ),
@@ -126,39 +209,20 @@ class TopicsPage extends StatelessWidget {
                           title: Text(
                             formattedTopicTitle,
                             style: TextStyle(
-                              color: textColor,
+                              color: widget.textColor,
                               fontWeight: FontWeight.w500,
                             ),
                           ),
-                          //  Додати відображення кількості питань (topicData['questions'])
                           trailing: Icon(
                             Icons.arrow_forward_ios_rounded,
-                            color: subtitleColor,
+                            color: widget.subtitleColor,
                             size: 16,
                           ),
-                          onTap: () async {
-                            final questions = await fetchQuestions(realTopicId);
-
-                            if (!context.mounted) return;
-
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (context) => TestScreen(
-                                  topicIds: [realTopicId], // Передаємо список ID
-                                  topicTitle: topicName,
-                                  subjectTitle: selectedSubject, // Зверніть увагу: selectedSubject без підкреслення
-                                  questions: questions,
-                                ),
-                              ),
-                            );
-                          },
+                          onTap: () => _openTopic(realTopicId, topicName),
                         ),
                       );
                     },
                   ),
-
-                // Кнопка запуску всіх тем разом (з коду колеги)
                 if (dbTopics.isNotEmpty) ...[
                   const SizedBox(height: 16),
                   SizedBox(
@@ -166,19 +230,24 @@ class TopicsPage extends StatelessWidget {
                     height: 50,
                     child: ElevatedButton.icon(
                       onPressed: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (context) => TestScreen(
-                              topicIds: dbTopics.map<int>((t) => t['id'] as int).toList(),
-                              topicTitle: 'Усі теми',
-                              subjectTitle: selectedSubject,
-                              questions: const [],
-                              startImmediately: true,
-                            ),
-                          ),
-                        );
+                     Navigator.of(context).push(
+                       MaterialPageRoute(
+                         builder: (context) => TestScreen(
+                           topicIds: dbTopics
+                               .map<int>((t) => t['id'] as int)
+                               .toList(),
+                           topicTitle: 'Усі теми',
+                           subjectTitle: widget.selectedSubject,
+                           questions: const [],
+                           startImmediately: true,
+                           isDarkMode: widget.isDarkMode,
+                         ),
+                       ),
+                     );
+
                       },
-                      icon: const Icon(Icons.play_arrow_rounded, color: Colors.white),
+                      icon: const Icon(Icons.play_arrow_rounded,
+                          color: Colors.white),
                       label: const Text(
                         'START (Пройти всі теми)',
                         style: TextStyle(

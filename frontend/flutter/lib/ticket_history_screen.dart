@@ -70,7 +70,8 @@ class _TicketHistoryScreenState extends State<TicketHistoryScreen> {
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text(
               'Очистити',
-              style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+              style:
+                  TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
             ),
           ),
         ],
@@ -98,6 +99,7 @@ class _TicketHistoryScreenState extends State<TicketHistoryScreen> {
       ),
     );
   }
+
   String _formatDate(String? iso) {
     if (iso == null) return 'Невідомо';
     final dt = DateTime.tryParse(iso)?.toLocal();
@@ -156,7 +158,8 @@ class _TicketHistoryScreenState extends State<TicketHistoryScreen> {
           else
             IconButton(
               tooltip: 'Скинути історію',
-              icon: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent),
+              icon: const Icon(Icons.delete_outline_rounded,
+                  color: Colors.redAccent),
               onPressed: _confirmAndClearHistory,
             ),
         ],
@@ -171,10 +174,43 @@ class _TicketHistoryScreenState extends State<TicketHistoryScreen> {
                 return const Center(child: CircularProgressIndicator());
               }
               if (snapshot.hasError) {
-                return const Center(
-                  child: Text(
-                    'Помилка завантаження історії',
-                    style: TextStyle(color: Colors.redAccent, fontSize: 16),
+                final message = snapshot.error
+                    .toString()
+                    .replaceFirst('Exception: ', '');
+                return Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.cloud_off_rounded,
+                            color: Colors.redAccent, size: 40),
+                        const SizedBox(height: 12),
+                        Text(
+                          message,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                              color: Colors.redAccent, fontSize: 16),
+                        ),
+                        const SizedBox(height: 16),
+                        ElevatedButton.icon(
+                          onPressed: () {
+                            setState(() {
+                              _reloadHistory();
+                            });
+                          },
+                          icon: const Icon(Icons.refresh_rounded,
+                              color: Colors.white),
+                          label: const Text('Повторити',
+                              style: TextStyle(color: Colors.white)),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF2563EB),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12)),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 );
               }
