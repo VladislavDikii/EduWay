@@ -6,6 +6,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:http/http.dart' as http;
 
+import 'config.dart';
 import 'page/home_page.dart';
 import 'page/topics_page.dart';
 import 'page/profile_page.dart';
@@ -67,7 +68,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<List<dynamic>> _fetchQuestions(int topicId) async {
     try {
       final response = await http.get( //змінна для збереження відповіді від API, виконує GET-запит до вказаного URL
-        Uri.parse('http://127.0.0.1:8000/api/topics/$topicId/questions'), //перетворення посилання на URI для запиту до API
+        Uri.parse('${AppConfig.apiBaseUrl}/api/topics/$topicId/questions'), //перетворення посилання на URI для запиту до API
       ).timeout(const Duration(seconds: 2)); //встановлює тайм-аут на 2 секунди для запиту
 
       // Перевірка статусу відповіді від API
@@ -118,7 +119,7 @@ class _HomeScreenState extends State<HomeScreen> {
     };
     try {
       final response = await http.get(
-        Uri.parse('http://127.0.0.1:8000/api/subjects/$subjectId/topics'),
+        Uri.parse('${AppConfig.apiBaseUrl}/api/subjects/$subjectId/topics'),
       ).timeout(const Duration(seconds: 2));
 
       if (response.statusCode == 200) {
