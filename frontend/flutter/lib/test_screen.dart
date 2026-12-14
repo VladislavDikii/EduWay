@@ -12,7 +12,8 @@ class TestScreen extends StatefulWidget {
   final List<dynamic> dynamicQuestions;
   final String subjectTitle;
   final bool startImmediately;
-  
+  final bool isDarkMode;
+
   final Map<int, int>? topicCounts;
 
   const TestScreen({
@@ -22,6 +23,7 @@ class TestScreen extends StatefulWidget {
     required this.topicTitle,
     required this.subjectTitle,
     this.startImmediately = false,
+    this.isDarkMode = true,
     this.topicCounts,
   }) : dynamicQuestions = questions;
 
@@ -35,6 +37,9 @@ class _TestScreenState extends State<TestScreen> {
 
   bool _isTestingMode = false;
   bool _loading = false;
+
+  // Кеш уже створених квитків по topicId, щоб не плодити «сиріт» при повторній спробі
+  final Map<int, Map<String, dynamic>> _drawnByTopic = {};
 
   List<Map<String, dynamic>> _runQuestions = [];
   final List<Map<String, dynamic>> _answers = [];
@@ -53,6 +58,23 @@ class _TestScreenState extends State<TestScreen> {
 
   Timer? _timer;
   int _secondsElapsed = 0;
+
+  // Палітра під поточну тему
+  Color get _bgColor =>
+      widget.isDarkMode ? const Color(0xFF0E1224) : const Color(0xFFF4F6F9);
+  Color get _surfaceColor =>
+      widget.isDarkMode ? const Color(0xFF15131F) : Colors.white;
+  Color get _textColor =>
+      widget.isDarkMode ? Colors.white : const Color(0xFF1C1E22);
+  Color get _subTextColor =>
+      widget.isDarkMode ? Colors.white70 : const Color(0xFF6B7280);
+  Color get _borderColor => widget.isDarkMode
+      ? Colors.white.withValues(alpha: 0.12)
+      : Colors.black.withValues(alpha: 0.12);
+  Color get _greenAccent =>
+      widget.isDarkMode ? Colors.greenAccent : const Color(0xFF15803D);
+  Color get _redAccent =>
+      widget.isDarkMode ? Colors.redAccent : const Color(0xFFDC2626);
 
   void _startTimer() {
     _timer?.cancel();
@@ -130,13 +152,19 @@ class _TestScreenState extends State<TestScreen> {
 
     setState(() => _loading = true);
     try {
+      for (final topicId in widget.topicIds) {
+        if (_drawnByTopic.containsKey(topicId)) continue;
+        final count = widget.topicCounts?[topicId] ??
+            (widget.topicIds.length == 1 ? _singleTopicSize : _allQuestions);
+        final data = await ApiService.drawTicket(user, topicId, count);
+        _drawnByTopic[topicId] = data;
+      }
+
       final ids = <int>[];
       final all = <Map<String, dynamic>>[];
 
       for (final topicId in widget.topicIds) {
-        final count = widget.topicCounts?[topicId] ??
-            (widget.topicIds.length == 1 ? _singleTopicSize : _allQuestions);
-        final data = await ApiService.drawTicket(user, topicId, count);
+        final data = _drawnByTopic[topicId]!;
         final ticketId = data['ticket_id'] as int;
         ids.add(ticketId);
 
@@ -147,6 +175,7 @@ class _TestScreenState extends State<TestScreen> {
         }
       }
 
+      _drawnByTopic.clear();
       all.shuffle();
 
       if (!mounted) return;
@@ -170,12 +199,48 @@ class _TestScreenState extends State<TestScreen> {
       debugPrint('Draw ticket error: $e');
       if (!mounted) return;
       setState(() => _loading = false);
-      messenger.showSnackBar(
-          const SnackBar(content: Text('Не вдалося створити квиток')));
-      if (widget.startImmediately) navigator.pop();
+
+      final createdCount = _drawnByTopic.length;
+      final totalTopics = widget.topicIds.length;
+      final msg = createdCount > 0
+          ? 'Створено $createdCount з $totalTopics частин квитка, але стався збій мережі. Повторити для решти тем?'
+          : 'Не вдалося створити квиток. Спробувати ще раз?';
+
+      final retry = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: _surfaceColor,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: Text('Помилка створення квитка',
+              style: TextStyle(color: _textColor)),
+          content: Text(msg, style: TextStyle(color: _subTextColor)),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text('Скасувати', style: TextStyle(color: _subTextColor)),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF2563EB),
+              ),
+              child: const Text('Повторити',
+                  style: TextStyle(color: Colors.white)),
+            ),
+          ],
+        ),
+      );
+
+      if (!mounted) return;
+      if (retry == true) {
+        await _startTicket();
+      } else if (widget.startImmediately) {
+        navigator.pop();
+      }
     }
   }
-
   void _resetCheck() {
     _checked = false;
     _checking = false;
@@ -185,7 +250,7 @@ class _TestScreenState extends State<TestScreen> {
   Future<void> _checkAnswer() async {
     if (_selected == null || _checked || _checking) return;
     final q = _runQuestions[_item];
-    final questionId = _safeParseInt(q['id']);
+    final questionId = _safeParseInt(q['id'] ?? q['question_id']);
     final item = _item;
 
     setState(() => _checking = true);
@@ -270,11 +335,11 @@ class _TestScreenState extends State<TestScreen> {
       context: context,
       barrierDismissible: false,
       builder: (context) => AlertDialog(
-        backgroundColor: const Color(0xFF15131F),
+        backgroundColor: _surfaceColor,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Text(
           'Тест завершено!',
-          style: GoogleFonts.pixelifySans(color: Colors.white, fontSize: 24),
+          style: GoogleFonts.pixelifySans(color: _textColor, fontSize: 24),
         ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -282,13 +347,13 @@ class _TestScreenState extends State<TestScreen> {
           children: [
             Text(
               'Твій результат: $score з $total правильних відповідей!',
-              style: const TextStyle(color: Colors.white70, fontSize: 16),
+              style: TextStyle(color: _subTextColor, fontSize: 16),
             ),
             const SizedBox(height: 8),
             Text(
               'Витрачений час: $_formattedTime',
-              style: const TextStyle(
-                color: Colors.white,
+              style: TextStyle(
+                color: _textColor,
                 fontSize: 15,
                 fontWeight: FontWeight.w600,
               ),
@@ -304,8 +369,8 @@ class _TestScreenState extends State<TestScreen> {
             style: ElevatedButton.styleFrom(
               backgroundColor: const Color(0xFF2563EB),
             ),
-            child: const Text('На головну',
-                style: TextStyle(color: Colors.white)),
+            child:
+                const Text('На головну', style: TextStyle(color: Colors.white)),
           ),
         ],
       ),
@@ -318,19 +383,17 @@ class _TestScreenState extends State<TestScreen> {
     final shouldLeave = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        backgroundColor: const Color(0xFF15131F),
+        backgroundColor: _surfaceColor,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text('Вийти з квитка?',
-            style: TextStyle(color: Colors.white)),
-        content: const Text(
+        title: Text('Вийти з квитка?', style: TextStyle(color: _textColor)),
+        content: Text(
           'Ваш поточний прогрес у квитку буде втрачено.',
-          style: TextStyle(color: Colors.white70),
+          style: TextStyle(color: _subTextColor),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Продовжити',
-                style: TextStyle(color: Colors.white70)),
+            child: Text('Продовжити', style: TextStyle(color: _subTextColor)),
           ),
           ElevatedButton(
             onPressed: () => Navigator.pop(context, true),
@@ -349,6 +412,7 @@ class _TestScreenState extends State<TestScreen> {
     _stopTimer();
     setState(() {
       _isTestingMode = false;
+      _drawnByTopic.clear();
       _ticketIds.clear();
       _submittedIds.clear();
       _runQuestions = [];
@@ -361,7 +425,6 @@ class _TestScreenState extends State<TestScreen> {
       Navigator.pop(context);
     }
   }
-
   @override
   Widget build(BuildContext context) {
     return PopScope(
@@ -372,13 +435,12 @@ class _TestScreenState extends State<TestScreen> {
         }
       },
       child: Scaffold(
-        backgroundColor: const Color(0xFF0E1224),
+        backgroundColor: _bgColor,
         appBar: AppBar(
-          backgroundColor: const Color(0xFF15131F),
-          elevation: 0,
+          backgroundColor: _surfaceColor,
+          elevation: widget.isDarkMode ? 0 : 1,
           leading: IconButton(
-            icon: const Icon(Icons.arrow_back_ios_new_rounded,
-                color: Colors.white),
+            icon: Icon(Icons.arrow_back_ios_new_rounded, color: _textColor),
             onPressed: () async {
               if (_isTestingMode) {
                 await _exitTicket();
@@ -393,12 +455,14 @@ class _TestScreenState extends State<TestScreen> {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                 decoration: BoxDecoration(
-                  border: Border.all(color: Colors.white70),
+                  border: Border.all(
+                    color: _textColor.withValues(alpha: 0.4),
+                  ),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
                   widget.subjectTitle,
-                  style: const TextStyle(color: Colors.white, fontSize: 13),
+                  style: TextStyle(color: _textColor, fontSize: 13),
                 ),
               ),
               const SizedBox(width: 10),
@@ -407,14 +471,16 @@ class _TestScreenState extends State<TestScreen> {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                   decoration: BoxDecoration(
-                    border: Border.all(color: Colors.white70),
+                    border: Border.all(
+                      color: _textColor.withValues(alpha: 0.4),
+                    ),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
                     widget.topicTitle,
                     overflow: TextOverflow.ellipsis,
                     style: GoogleFonts.pixelifySans(
-                        color: Colors.white, fontSize: 14),
+                        color: _textColor, fontSize: 14),
                   ),
                 ),
               ),
@@ -429,19 +495,19 @@ class _TestScreenState extends State<TestScreen> {
                     padding:
                         const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                     decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.1),
+                      color: _textColor.withValues(alpha: 0.08),
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(Icons.timer_outlined,
-                            color: Colors.white70, size: 16),
+                        Icon(Icons.timer_outlined,
+                            color: _subTextColor, size: 16),
                         const SizedBox(width: 4),
                         Text(
                           _formattedTime,
-                          style: const TextStyle(
-                            color: Colors.white,
+                          style: TextStyle(
+                            color: _textColor,
                             fontSize: 14,
                             fontWeight: FontWeight.w600,
                           ),
@@ -472,10 +538,10 @@ class _TestScreenState extends State<TestScreen> {
 
   Widget _buildOverviewMode() {
     if (widget.dynamicQuestions.isEmpty) {
-      return const Center(
+      return Center(
         child: Text(
           'У цій темі поки немає завантажених питань.',
-          style: TextStyle(color: Colors.white70, fontSize: 16),
+          style: TextStyle(color: _subTextColor, fontSize: 16),
         ),
       );
     }
@@ -510,17 +576,26 @@ class _TestScreenState extends State<TestScreen> {
             return Container(
               padding: const EdgeInsets.all(16.0),
               decoration: BoxDecoration(
-                color: const Color(0xFF15131F),
+                color: _surfaceColor,
                 borderRadius: BorderRadius.circular(16.0),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.15)),
+                border: Border.all(color: _borderColor),
+                boxShadow: widget.isDarkMode
+                    ? null
+                    : [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.04),
+                          blurRadius: 8,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     'Питання ${qIndex + 1}',
-                    style: const TextStyle(
-                        color: Colors.white70,
+                    style: TextStyle(
+                        color: _subTextColor,
                         fontSize: 13,
                         fontWeight: FontWeight.bold),
                   ),
@@ -529,22 +604,22 @@ class _TestScreenState extends State<TestScreen> {
                     questionText,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                        color: Colors.white,
+                    style: TextStyle(
+                        color: _textColor,
                         fontSize: 15,
                         fontWeight: FontWeight.bold),
                   ),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 8.0),
-                    child: Divider(color: Colors.white24, height: 1),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8.0),
+                    child: Divider(color: _borderColor, height: 1),
                   ),
                   Expanded(
                     child: Align(
                       alignment: Alignment.centerLeft,
                       child: Text(
                         'Відповідь: $answerText',
-                        style: const TextStyle(
-                            color: Colors.greenAccent,
+                        style: TextStyle(
+                            color: _greenAccent,
                             fontSize: 14,
                             fontWeight: FontWeight.w600),
                       ),
@@ -569,7 +644,12 @@ class _TestScreenState extends State<TestScreen> {
                   backgroundColor: const Color(0xFF2563EB),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(14),
-                    side: const BorderSide(color: Colors.white38, width: 1.5),
+                    side: BorderSide(
+                      color: widget.isDarkMode
+                          ? Colors.white38
+                          : Colors.transparent,
+                      width: 1.5,
+                    ),
                   ),
                   elevation: 8,
                 ),
@@ -596,11 +676,10 @@ class _TestScreenState extends State<TestScreen> {
       ],
     );
   }
-
   Widget _buildTestMode() {
     if (_runQuestions.isEmpty) {
-      return const Center(
-        child: Text('Питань немає', style: TextStyle(color: Colors.white)),
+      return Center(
+        child: Text('Питань немає', style: TextStyle(color: _textColor)),
       );
     }
 
@@ -611,132 +690,150 @@ class _TestScreenState extends State<TestScreen> {
     final String questionText = _getQuestionText(currentQuestion);
     final List<String> options = _getOptions(currentQuestion);
     final bool isLast = _item == total - 1;
+    final Color disabledTextColor =
+        widget.isDarkMode ? Colors.white38 : Colors.black38;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          'Питання ${_item + 1} з $total',
-          style: const TextStyle(
-              color: Colors.white70, fontSize: 14, fontWeight: FontWeight.bold),
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Питання ${_item + 1} з $total',
+                  style: TextStyle(
+                      color: _subTextColor,
+                      fontSize: 14,
+                      fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 8),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: LinearProgressIndicator(
+                    value: progress,
+                    minHeight: 8,
+                    backgroundColor: _textColor.withValues(alpha: 0.1),
+                    valueColor:
+                        const AlwaysStoppedAnimation<Color>(Color(0xFF2563EB)),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(20.0),
+                  decoration: BoxDecoration(
+                    color: _surfaceColor,
+                    borderRadius: BorderRadius.circular(16.0),
+                    border: Border.all(color: _borderColor),
+                  ),
+                  child: Text(
+                    questionText,
+                    style: GoogleFonts.roboto(
+                        color: _textColor,
+                        fontSize: 19,
+                        fontWeight: FontWeight.w600),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                ListView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: options.length,
+                  itemBuilder: (context, index) {
+                    final isSelected = _selected == index;
+                    final isCorrectOption =
+                        _checked && _correctIndex == index;
+                    final isWrongSelected =
+                        _checked && isSelected && _correctIndex != index;
+                    final Color accent = isCorrectOption
+                        ? _greenAccent
+                        : isWrongSelected
+                            ? _redAccent
+                            : const Color(0xFF2563EB);
+                    final bool highlighted = isSelected || isCorrectOption;
+
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 10),
+                      decoration: BoxDecoration(
+                        color: highlighted
+                            ? accent.withValues(alpha: 0.15)
+                            : _surfaceColor,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: highlighted ? accent : _borderColor,
+                          width: highlighted ? 2 : 1,
+                        ),
+                      ),
+                      child: ListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 2),
+                        leading: CircleAvatar(
+                          backgroundColor: highlighted
+                              ? accent
+                              : _textColor.withValues(alpha: 0.08),
+                          child: Text(
+                            String.fromCharCode(65 + index),
+                            style: TextStyle(
+                              color: highlighted
+                                  ? (isCorrectOption && widget.isDarkMode
+                                      ? Colors.black
+                                      : Colors.white)
+                                  : _subTextColor,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                        title: Text(
+                          options[index],
+                          style: TextStyle(
+                              color: _textColor,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w500),
+                        ),
+                        trailing: isCorrectOption
+                            ? Icon(Icons.check_circle, color: _greenAccent)
+                            : isWrongSelected
+                                ? Icon(Icons.cancel, color: _redAccent)
+                                : null,
+                        onTap: _checked
+                            ? null
+                            : () {
+                                setState(() {
+                                  _selected = index;
+                                });
+                              },
+                      ),
+                    );
+                  },
+                ),
+                if (_checked) ...[
+                  const SizedBox(height: 6),
+                  _buildComparison(options),
+                ],
+              ],
+            ),
+          ),
         ),
         const SizedBox(height: 8),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(8),
-          child: LinearProgressIndicator(
-            value: progress,
-            minHeight: 8,
-            backgroundColor: Colors.white.withValues(alpha: 0.1),
-            valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF2563EB)),
-          ),
-        ),
-        const SizedBox(height: 24),
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(24.0),
-          decoration: BoxDecoration(
-            color: const Color(0xFF15131F),
-            borderRadius: BorderRadius.circular(16.0),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
-          ),
-          child: Text(
-            questionText,
-            style: GoogleFonts.roboto(
-                color: Colors.white, fontSize: 20, fontWeight: FontWeight.w600),
-          ),
-        ),
-        const SizedBox(height: 20),
-        Expanded(
-          child: ListView.builder(
-            itemCount: options.length,
-            itemBuilder: (context, index) {
-              final isSelected = _selected == index;
-              final isCorrectOption = _checked && _correctIndex == index;
-              final isWrongSelected =
-                  _checked && isSelected && _correctIndex != index;
-              final Color accent = isCorrectOption
-                  ? Colors.greenAccent
-                  : isWrongSelected
-                      ? Colors.redAccent
-                      : const Color(0xFF2563EB);
-              final bool highlighted = isSelected || isCorrectOption;
-
-              return Container(
-                margin: const EdgeInsets.only(bottom: 12),
-                decoration: BoxDecoration(
-                  color: highlighted
-                      ? accent.withValues(alpha: 0.2)
-                      : const Color(0xFF15131F),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: highlighted
-                        ? accent
-                        : Colors.white.withValues(alpha: 0.1),
-                    width: highlighted ? 2 : 1,
-                  ),
-                ),
-                child: ListTile(
-                  contentPadding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                  leading: CircleAvatar(
-                    backgroundColor: highlighted
-                        ? accent
-                        : Colors.white.withValues(alpha: 0.1),
-                    child: Text(
-                      String.fromCharCode(65 + index),
-                      style: TextStyle(
-                        color: highlighted
-                            ? (isCorrectOption ? Colors.black : Colors.white)
-                            : Colors.white70,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                  title: Text(
-                    options[index],
-                    style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w500),
-                  ),
-                  trailing: isCorrectOption
-                      ? const Icon(Icons.check_circle, color: Colors.greenAccent)
-                      : isWrongSelected
-                          ? const Icon(Icons.cancel, color: Colors.redAccent)
-                          : null,
-                  // після перевірки відповідь змінити не можна
-                  onTap: _checked
-                      ? null
-                      : () {
-                          setState(() {
-                            _selected = index;
-                          });
-                        },
-                ),
-              );
-            },
-          ),
-        ),
-        if (_checked) ...[
-          _buildComparison(options),
-          const SizedBox(height: 12),
-        ],
         Row(
           children: [
             SizedBox(
-              height: 52,
+              height: 50,
               child: OutlinedButton(
                 onPressed: _loading ? null : _exitTicket,
                 style: OutlinedButton.styleFrom(
-                  side: const BorderSide(color: Colors.redAccent),
+                  side: BorderSide(color: _redAccent),
                   padding: const EdgeInsets.symmetric(horizontal: 24),
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12)),
                 ),
-                child: const Text(
+                child: Text(
                   'Вийти',
                   style: TextStyle(
-                      color: Colors.redAccent,
+                      color: _redAccent,
                       fontSize: 16,
                       fontWeight: FontWeight.bold),
                 ),
@@ -745,55 +842,55 @@ class _TestScreenState extends State<TestScreen> {
             const SizedBox(width: 12),
             Expanded(
               child: SizedBox(
-              height: 52,
-              child: OutlinedButton(
-                onPressed: (_selected != null &&
-                        !_checked &&
-                        !_checking &&
-                        !_loading)
-                    ? _checkAnswer
-                    : null,
-                style: OutlinedButton.styleFrom(
-                  side: BorderSide(
-                    color: (_selected != null && !_checked)
-                        ? Colors.greenAccent
-                        : Colors.white24,
+                height: 50,
+                child: OutlinedButton(
+                  onPressed: (_selected != null &&
+                          !_checked &&
+                          !_checking &&
+                          !_loading)
+                      ? _checkAnswer
+                      : null,
+                  style: OutlinedButton.styleFrom(
+                    side: BorderSide(
+                      color: (_selected != null && !_checked)
+                          ? _greenAccent
+                          : _borderColor,
+                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12)),
                   ),
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12)),
-                ),
-                child: _checking
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(
-                            strokeWidth: 2, color: Colors.greenAccent),
-                      )
-                    : Text(
-                        'Перевірити',
-                        style: TextStyle(
-                          color: (_selected != null && !_checked)
-                              ? Colors.greenAccent
-                              : Colors.white38,
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
+                  child: _checking
+                      ? SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                              strokeWidth: 2, color: _greenAccent),
+                        )
+                      : Text(
+                          'Перевірити',
+                          style: TextStyle(
+                            color: (_selected != null && !_checked)
+                                ? _greenAccent
+                                : disabledTextColor,
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
-                      ),
+                ),
               ),
-            ),
             ),
             const SizedBox(width: 12),
             Expanded(
               child: SizedBox(
-                height: 52,
+                height: 50,
                 child: ElevatedButton(
                   onPressed:
                       (_selected != null && !_loading) ? _nextQuestion : null,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF2563EB),
                     disabledBackgroundColor:
-                        Colors.white.withValues(alpha: 0.1),
+                        _textColor.withValues(alpha: 0.1),
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12)),
                   ),
@@ -807,8 +904,9 @@ class _TestScreenState extends State<TestScreen> {
                       : Text(
                           isLast ? 'Завершити тест' : 'Далі',
                           style: TextStyle(
-                            color:
-                                _selected != null ? Colors.white : Colors.white38,
+                            color: _selected != null
+                                ? Colors.white
+                                : disabledTextColor,
                             fontSize: 16,
                             fontWeight: FontWeight.bold,
                           ),
@@ -822,7 +920,6 @@ class _TestScreenState extends State<TestScreen> {
     );
   }
 
-  // Блок «твоя відповідь / правильна відповідь» поруч (SCRUM-22)
   Widget _buildComparison(List<String> options) {
     String textOf(int? i) =>
         (i != null && i >= 0 && i < options.length) ? options[i] : '—';
@@ -848,7 +945,7 @@ class _TestScreenState extends State<TestScreen> {
                 idx == null
                     ? 'Правильна відповідь недоступна'
                     : '${String.fromCharCode(65 + idx)}. ${textOf(idx)}',
-                style: const TextStyle(color: Colors.white, fontSize: 14),
+                style: TextStyle(color: _textColor, fontSize: 14),
               ),
             ],
           ),
@@ -860,9 +957,9 @@ class _TestScreenState extends State<TestScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         card('Твоя відповідь', _selected,
-            isCorrect ? Colors.greenAccent : Colors.redAccent),
+            isCorrect ? _greenAccent : _redAccent),
         const SizedBox(width: 12),
-        card('Правильна відповідь', _correctIndex, Colors.greenAccent),
+        card('Правильна відповідь', _correctIndex, _greenAccent),
       ],
     );
   }

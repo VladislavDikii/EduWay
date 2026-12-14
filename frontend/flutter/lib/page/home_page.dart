@@ -41,8 +41,12 @@ class _HomePageState extends State<HomePage> {
   @override
   void initState() {
     super.initState();
-    _subjectsFuture = ApiService.fetchSubjects();
+    _reloadSubjects();
     _loadLastTicket();
+  }
+
+  void _reloadSubjects() {
+    _subjectsFuture = ApiService.fetchSubjects();
   }
 
   void _loadLastTicket() {
@@ -64,7 +68,6 @@ class _HomePageState extends State<HomePage> {
     return '$d.$m.$y • $hh:$mm';
   }
 
-  // Налаштування квитка: вибір кількості питань N і запуск тесту по предмету
   Future<void> _startTest(Map subject) async {
     final int subjectId = (subject['id'] as num?)?.toInt() ?? 0;
     final String title = subject['name']?.toString() ?? 'Предмет';
@@ -84,11 +87,23 @@ class _HomePageState extends State<HomePage> {
     );
     if (n == null || !mounted) return;
 
-    final topics = await ApiService.fetchTopics(subjectId);
+    List<dynamic> topics;
+    try {
+      topics = await ApiService.fetchTopics(subjectId);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.toString().replaceFirst('Exception: ', '')),
+        ),
+      );
+      return;
+    }
+
     if (!mounted) return;
     if (topics.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Не вдалося завантажити теми')),
+        const SnackBar(content: Text('У цьому предметі поки немає тем')),
       );
       return;
     }
@@ -105,6 +120,7 @@ class _HomePageState extends State<HomePage> {
           subjectTitle: title,
           questions: const [],
           startImmediately: true,
+         isDarkMode: widget.textColor.computeLuminance() > 0.5,
         ),
       ),
     );
@@ -115,7 +131,6 @@ class _HomePageState extends State<HomePage> {
       });
     }
   }
-
   @override
   Widget build(BuildContext context) {
     return SingleChildScrollView(
@@ -146,7 +161,8 @@ class _HomePageState extends State<HomePage> {
                           color: widget.primaryBlue.withValues(alpha: 0.3),
                           borderRadius: BorderRadius.circular(12.0),
                         ),
-                        child: const Icon(Icons.school, color: Colors.blueAccent, size: 40),
+                        child: const Icon(Icons.school,
+                            color: Colors.blueAccent, size: 40),
                       ),
                       const SizedBox(width: 16),
                       Expanded(
@@ -166,7 +182,8 @@ class _HomePageState extends State<HomePage> {
                             const SizedBox(height: 6),
                             Text(
                               'EduWay допоможе тобі підготуватися до екзаменів і впевнено скласти їх.',
-                              style: GoogleFonts.roboto(color: Colors.white70, fontSize: 13),
+                              style: GoogleFonts.roboto(
+                                  color: Colors.white70, fontSize: 13),
                             ),
                           ],
                         ),
@@ -194,18 +211,22 @@ class _HomePageState extends State<HomePage> {
                         const SizedBox(height: 2),
                         Text(
                           'Обирай предмет, щоб почати підготовку',
-                          style: GoogleFonts.roboto(color: widget.subtitleColor, fontSize: 12),
+                          style: GoogleFonts.roboto(
+                              color: widget.subtitleColor, fontSize: 12),
                         ),
                       ],
                     ),
                     ElevatedButton.icon(
                       onPressed: () {},
                       icon: const Icon(Icons.add, size: 18, color: Colors.white),
-                      label: const Text('Додати предмет', style: TextStyle(color: Colors.white)),
+                      label: const Text('Додати предмет',
+                          style: TextStyle(color: Colors.white)),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: widget.primaryBlue,
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 12),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10)),
                       ),
                     ),
                   ],
@@ -221,20 +242,72 @@ class _HomePageState extends State<HomePage> {
                       );
                     }
 
+                    if (snapshot.hasError) {
+                      final message = snapshot.error
+                          .toString()
+                          .replaceFirst('Exception: ', '');
+                      return Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(20),
+                        decoration: BoxDecoration(
+                          color: widget.surfaceColor.withValues(alpha: 0.85),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: Colors.redAccent.withValues(alpha: 0.4),
+                          ),
+                        ),
+                        child: Column(
+                          children: [
+                            const Icon(Icons.cloud_off_rounded,
+                                color: Colors.redAccent, size: 32),
+                            const SizedBox(height: 8),
+                            Text(
+                              message,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: widget.textColor,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            ElevatedButton.icon(
+                              onPressed: () {
+                                setState(() {
+                                  _reloadSubjects();
+                                });
+                              },
+                              icon: const Icon(Icons.refresh_rounded,
+                                  size: 18, color: Colors.white),
+                              label: const Text('Повторити',
+                                  style: TextStyle(color: Colors.white)),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: widget.primaryBlue,
+                                shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10)),
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }
+
                     final subjects = snapshot.data ?? [];
 
                     if (subjects.isEmpty) {
-                      return const Text('Предмети відсутні', style: TextStyle(color: Colors.white54));
+                      return Text('Предмети відсутні',
+                          style: TextStyle(color: widget.subtitleColor));
                     }
 
                     return GridView.builder(
                       shrinkWrap: true,
                       physics: const NeverScrollableScrollPhysics(),
-                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                      gridDelegate:
+                          const SliverGridDelegateWithFixedCrossAxisCount(
                         crossAxisCount: 2,
                         crossAxisSpacing: 12,
                         mainAxisSpacing: 12,
-                        childAspectRatio: 1.2, 
+                        childAspectRatio: 1.2,
                       ),
                       itemCount: subjects.length,
                       itemBuilder: (context, index) {
@@ -298,30 +371,36 @@ class _HomePageState extends State<HomePage> {
                     child: FutureBuilder<List<dynamic>>(
                       future: _lastTicketFuture,
                       builder: (context, snapshot) {
+                        final bool hasError = snapshot.hasError;
                         final list = snapshot.data ?? [];
-                        final lastTicket = list.isNotEmpty
+                        final lastTicket = (!hasError && list.isNotEmpty)
                             ? Map<String, dynamic>.from(list.first as Map)
                             : null;
 
-                        final String topicTitle = lastTicket != null
-                            ? (lastTicket['topic']?.toString() ?? 'Тест')
-                            : 'Немає пройдених квитків';
+                        final String topicTitle = hasError
+                            ? 'Помилка завантаження'
+                            : (lastTicket != null
+                                ? (lastTicket['topic']?.toString() ?? 'Тест')
+                                : 'Немає пройдених квитків');
 
-                        final bool isFinished =
-                            lastTicket != null && lastTicket['finished_at'] != null;
+                        final bool isFinished = lastTicket != null &&
+                            lastTicket['finished_at'] != null;
 
-                        final String dateText = lastTicket != null
-                            ? _formatDate(
-                                (lastTicket['finished_at'] ?? lastTicket['created_at'])
-                                    ?.toString(),
-                              )
-                            : 'Натисніть, щоб відкрити історію';
+                        final String dateText = hasError
+                            ? 'Натисніть, щоб спробувати ще раз'
+                            : (lastTicket != null
+                                ? _formatDate((lastTicket['finished_at'] ??
+                                        lastTicket['created_at'])
+                                    ?.toString())
+                                : 'Натисніть, щоб відкрити історію');
 
-                        final String badgeText = lastTicket == null
-                            ? 'Історія'
-                            : (isFinished
-                                ? '${lastTicket['score']}/${lastTicket['total']}'
-                                : 'У процесі');
+                        final String badgeText = hasError
+                            ? 'Збій'
+                            : (lastTicket == null
+                                ? 'Історія'
+                                : (isFinished
+                                    ? '${lastTicket['score']}/${lastTicket['total']}'
+                                    : 'У процесі'));
 
                         return Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -331,9 +410,13 @@ class _HomePageState extends State<HomePage> {
                               children: [
                                 Row(
                                   children: [
-                                    const Icon(
-                                      Icons.access_time_rounded,
-                                      color: Colors.blueAccent,
+                                    Icon(
+                                      hasError
+                                          ? Icons.error_outline_rounded
+                                          : Icons.access_time_rounded,
+                                      color: hasError
+                                          ? Colors.redAccent
+                                          : Colors.blueAccent,
                                       size: 18,
                                     ),
                                     const SizedBox(width: 8),
@@ -387,14 +470,18 @@ class _HomePageState extends State<HomePage> {
                                     vertical: 4,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: const Color(0xFF6D28D9)
+                                    color: (hasError
+                                            ? Colors.redAccent
+                                            : const Color(0xFF6D28D9))
                                         .withValues(alpha: 0.3),
                                     borderRadius: BorderRadius.circular(6),
                                   ),
                                   child: Text(
                                     badgeText,
-                                    style: const TextStyle(
-                                      color: Color(0xFFA78BFA),
+                                    style: TextStyle(
+                                      color: hasError
+                                          ? Colors.redAccent
+                                          : const Color(0xFFA78BFA),
                                       fontSize: 10,
                                       fontWeight: FontWeight.bold,
                                     ),
@@ -418,15 +505,27 @@ class _HomePageState extends State<HomePage> {
                     decoration: BoxDecoration(
                       color: widget.surfaceColor.withValues(alpha: 0.85),
                       borderRadius: BorderRadius.circular(16.0),
-                      border: Border.all(color: widget.textColor.withValues(alpha: 0.05)),
+                      border: Border.all(
+                          color: widget.textColor.withValues(alpha: 0.05)),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('“', style: TextStyle(color: Colors.blue, fontSize: 36, height: 0.8, fontFamily: 'serif')),
-                        Text(widget.currentQuote['text']!, style: TextStyle(color: widget.textColor, fontSize: 12, fontStyle: FontStyle.italic)),
+                        const Text('“',
+                            style: TextStyle(
+                                color: Colors.blue,
+                                fontSize: 36,
+                                height: 0.8,
+                                fontFamily: 'serif')),
+                        Text(widget.currentQuote['text']!,
+                            style: TextStyle(
+                                color: widget.textColor,
+                                fontSize: 12,
+                                fontStyle: FontStyle.italic)),
                         const SizedBox(height: 8),
-                        Text(widget.currentQuote['author']!, style: TextStyle(color: widget.subtitleColor, fontSize: 11)),
+                        Text(widget.currentQuote['author']!,
+                            style: TextStyle(
+                                color: widget.subtitleColor, fontSize: 11)),
                       ],
                     ),
                   ),
@@ -439,7 +538,7 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-Widget _buildSubjectCard({
+  Widget _buildSubjectCard({
     required String title,
     required String questionsCount,
     required IconData icon,
@@ -469,7 +568,8 @@ Widget _buildSubjectCard({
                 child: Icon(icon, color: Colors.white, size: 20),
               ),
               IconButton(
-                icon: Icon(Icons.more_vert, color: widget.subtitleColor, size: 18),
+                icon: Icon(Icons.more_vert,
+                    color: widget.subtitleColor, size: 18),
                 onPressed: () {},
               ),
             ],
@@ -479,13 +579,16 @@ Widget _buildSubjectCard({
             title,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: GoogleFonts.roboto(color: widget.textColor, fontWeight: FontWeight.bold, fontSize: 15),
+            style: GoogleFonts.roboto(
+                color: widget.textColor,
+                fontWeight: FontWeight.bold,
+                fontSize: 15),
           ),
           const SizedBox(height: 2),
-          Text(questionsCount, style: GoogleFonts.roboto(color: widget.subtitleColor, fontSize: 12)),
-          
+          Text(questionsCount,
+              style: GoogleFonts.roboto(
+                  color: widget.subtitleColor, fontSize: 12)),
           const Spacer(),
-          
           Row(
             children: [
               Expanded(
@@ -493,17 +596,22 @@ Widget _buildSubjectCard({
                   onPressed: onStartTap,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: widget.primaryBlue,
-                    padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                    padding:
+                        const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8)),
                   ),
                   child: const FittedBox(
                     fit: BoxFit.scaleDown,
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(Icons.play_arrow_rounded, size: 16, color: Colors.white),
+                        Icon(Icons.play_arrow_rounded,
+                            size: 16, color: Colors.white),
                         SizedBox(width: 4),
-                        Text('Тест', style: TextStyle(fontSize: 11, color: Colors.white)),
+                        Text('Тест',
+                            style:
+                                TextStyle(fontSize: 11, color: Colors.white)),
                       ],
                     ),
                   ),
@@ -514,18 +622,24 @@ Widget _buildSubjectCard({
                 child: OutlinedButton(
                   onPressed: onViewTap,
                   style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
-                    side: BorderSide(color: widget.subtitleColor.withValues(alpha: 0.3)),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                    padding:
+                        const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+                    side: BorderSide(
+                        color: widget.subtitleColor.withValues(alpha: 0.3)),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8)),
                   ),
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(Icons.article_outlined, size: 16, color: widget.textColor),
+                        Icon(Icons.article_outlined,
+                            size: 16, color: widget.textColor),
                         const SizedBox(width: 4),
-                        Text('Теми', style: TextStyle(fontSize: 11, color: widget.textColor)),
+                        Text('Теми',
+                            style: TextStyle(
+                                fontSize: 11, color: widget.textColor)),
                       ],
                     ),
                   ),
@@ -536,4 +650,5 @@ Widget _buildSubjectCard({
         ],
       ),
     );
-  }}
+  }
+}

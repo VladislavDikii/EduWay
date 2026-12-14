@@ -1,29 +1,38 @@
+import 'dart:async';
 import 'dart:convert';
-import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../config.dart';
 
 class ApiService {
   static String get baseUrl => AppConfig.apiBaseUrl;
 
+  static String _extractError(http.Response response, String fallback) {
+    try {
+      final body = jsonDecode(utf8.decode(response.bodyBytes));
+      if (body is Map && body['detail'] != null) {
+        return body['detail'].toString();
+      }
+    } catch (_) {}
+    return '$fallback (код ${response.statusCode})';
+  }
+
   // 1. Отримання предметів (GET /api/subjects)
   static Future<List<dynamic>> fetchSubjects() async {
     try {
       final response = await http
           .get(Uri.parse('$baseUrl/api/subjects'))
-          .timeout(const Duration(seconds: 3));
+          .timeout(const Duration(seconds: 5));
 
       if (response.statusCode == 200) {
         return jsonDecode(utf8.decode(response.bodyBytes)) as List<dynamic>;
       }
+      throw Exception(_extractError(response, 'Не вдалося завантажити предмети'));
+    } on TimeoutException {
+      throw Exception('Перевищено час очікування відповіді сервера');
     } catch (e) {
-      debugPrint('Помилка мережі (subjects): $e');
+      if (e is Exception) rethrow;
+      throw Exception('Помилка з\'єднання з сервером');
     }
-
-    return [
-      {'id': 1, 'name': 'Математичний аналіз', 'questions': 45},
-      {'id': 2, 'name': 'Історія України', 'questions': 32},
-    ];
   }
 
   // 2. Отримання тем (GET /api/subjects/{subject_id}/topics)
@@ -31,15 +40,18 @@ class ApiService {
     try {
       final response = await http
           .get(Uri.parse('$baseUrl/api/subjects/$subjectId/topics'))
-          .timeout(const Duration(seconds: 3));
+          .timeout(const Duration(seconds: 5));
 
       if (response.statusCode == 200) {
         return jsonDecode(utf8.decode(response.bodyBytes)) as List<dynamic>;
       }
+      throw Exception(_extractError(response, 'Не вдалося завантажити теми'));
+    } on TimeoutException {
+      throw Exception('Перевищено час очікування відповіді сервера');
     } catch (e) {
-      debugPrint('Помилка мережі (topics): $e');
+      if (e is Exception) rethrow;
+      throw Exception('Помилка з\'єднання з сервером');
     }
-    return [];
   }
 
   // 3. Перегляд питань теми (GET /api/topics/{topic_id}/questions)
@@ -47,15 +59,18 @@ class ApiService {
     try {
       final response = await http
           .get(Uri.parse('$baseUrl/api/topics/$topicId/questions'))
-          .timeout(const Duration(seconds: 3));
+          .timeout(const Duration(seconds: 5));
 
       if (response.statusCode == 200) {
         return jsonDecode(utf8.decode(response.bodyBytes)) as List<dynamic>;
       }
+      throw Exception(_extractError(response, 'Не вдалося завантажити питання'));
+    } on TimeoutException {
+      throw Exception('Перевищено час очікування відповіді сервера');
     } catch (e) {
-      debugPrint('Помилка мережі (questions): $e');
+      if (e is Exception) rethrow;
+      throw Exception('Помилка з\'єднання з сервером');
     }
-    return [];
   }
 
   // 4. Створення квитка (POST /api/tickets/draw)
@@ -76,24 +91,21 @@ class ApiService {
             'no_repeats': noRepeats,
           }),
         )
-        .timeout(const Duration(seconds: 3));
+        .timeout(const Duration(seconds: 5));
 
     if (response.statusCode == 201) {
       return jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
-    } else {
-      final error = jsonDecode(utf8.decode(response.bodyBytes));
-      throw Exception(error['detail'] ?? 'Не вдалося створити квиток');
     }
+    throw Exception(_extractError(response, 'Не вдалося створити квиток'));
   }
 
   // 5. Здача квитка (POST /api/tickets/{ticket_id}/submit)
- static Future<Map<String, dynamic>> submitTicket(
-  int ticketId,
-  String username,
-  List<Map<String, dynamic>> answers, {
-  int? timeSpent,
-}) async {
-
+  static Future<Map<String, dynamic>> submitTicket(
+    int ticketId,
+    String username,
+    List<Map<String, dynamic>> answers, {
+    int? timeSpent,
+  }) async {
     final response = await http
         .post(
           Uri.parse('$baseUrl/api/tickets/$ticketId/submit'),
@@ -101,66 +113,69 @@ class ApiService {
           body: jsonEncode({
             'username': username,
             'answers': answers,
+            if (timeSpent != null) 'time_spent': timeSpent,
           }),
         )
-        .timeout(const Duration(seconds: 3));
+        .timeout(const Duration(seconds: 5));
 
     if (response.statusCode == 200) {
       return jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
-    } else {
-      final error = jsonDecode(utf8.decode(response.bodyBytes));
-      throw Exception(error['detail'] ?? 'Не вдалося відправити відповіді');
     }
+    throw Exception(_extractError(response, 'Не вдалося відправити відповіді'));
   }
 
   // 5.1 Правильна відповідь на одне питання для самоперевірки
-  // (GET /api/questions/{question_id}/answer)
   static Future<int?> fetchCorrectIndex(int questionId) async {
     final response = await http
         .get(Uri.parse('$baseUrl/api/questions/$questionId/answer'))
-        .timeout(const Duration(seconds: 3));
+        .timeout(const Duration(seconds: 5));
 
     if (response.statusCode == 200) {
       final data =
           jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
       final raw = data['correct_index'];
       return raw is int ? raw : null;
-    } else {
-      final error = jsonDecode(utf8.decode(response.bodyBytes));
-      throw Exception(error['detail'] ?? 'Не вдалося перевірити відповідь');
     }
+    throw Exception(_extractError(response, 'Не вдалося перевірити відповідь'));
   }
 
   // 6. Історія квитків (GET /api/tickets?username=...)
-  static Future<List<dynamic>> fetchTicketsHistory(String username, {int limit = 20}) async {
+  static Future<List<dynamic>> fetchTicketsHistory(String username,
+      {int limit = 20}) async {
     try {
-      final response = await http
-          .get(Uri.parse('$baseUrl/api/tickets?username=$username&limit=$limit'))
-          .timeout(const Duration(seconds: 3));
+      final uri = Uri.parse('$baseUrl/api/tickets').replace(
+        queryParameters: {
+          'username': username,
+          'limit': '$limit',
+        },
+      );
+      final response = await http.get(uri).timeout(const Duration(seconds: 5));
 
       if (response.statusCode == 200) {
         return jsonDecode(utf8.decode(response.bodyBytes)) as List<dynamic>;
       }
+      throw Exception(
+          _extractError(response, 'Не вдалося завантажити історію квитків'));
+    } on TimeoutException {
+      throw Exception('Перевищено час очікування відповіді сервера');
     } catch (e) {
-      debugPrint('Помилка завантаження історії квитків: $e');
+      if (e is Exception) rethrow;
+      throw Exception('Помилка з\'єднання з сервером');
     }
-    return [];
   }
+
   // 7. Очищення історії квитків (DELETE /api/tickets?username=...)
   static Future<bool> clearTicketsHistory(String username) async {
     try {
       final uri = Uri.parse('$baseUrl/api/tickets').replace(
         queryParameters: {'username': username},
       );
-      final response = await http
-          .delete(uri)
-          .timeout(const Duration(seconds: 3));
+      final response =
+          await http.delete(uri).timeout(const Duration(seconds: 5));
 
       return response.statusCode == 200;
-    } catch (e) {
-      debugPrint('Помилка очищення історії квитків: $e');
+    } catch (_) {
       return false;
     }
   }
 }
-
